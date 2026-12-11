@@ -99,7 +99,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 d="M12 23c3.24 0 5.95-1.08 7.93-2.91l-3.69-2.86c-1.08.72-2.45 1.16-4.24 1.16-2.86 0-5.29-2.31-6.16-4.91H2.18v2.84C3.99 20.53 7.7 23 12 23z"
               />
             </svg>
-            {loading ? 'Connecting to Google...' : 'Continue with Google'}
+            {loading
+              ? 'Connecting to Google...'
+              : targetRole === 'owner'
+              ? 'Admin Login — Continue with Google'
+              : 'Continue with Google'}
           </button>
 
           <div className="w-full flex items-center gap-3 my-6">

@@ -66,6 +66,7 @@ function readCachedCart(): CartMap {
 export function App() {
   const cachedProfile = readCachedProfile();
   const [loading, setLoading] = useState(isSupabaseConfigured && !cachedProfile);
+  const [profileLoading, setProfileLoading] = useState(isSupabaseConfigured);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(cachedProfile);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEMO_STORE_SETTINGS);
@@ -114,10 +115,12 @@ export function App() {
 
       if (!session?.user) {
         setProfile(null);
+        setProfileLoading(false);
         setLoading(false);
         return;
       }
 
+      setProfileLoading(true);
       const user = session.user;
       const { data: existingProfile } = await client
         .from('profiles')
@@ -160,6 +163,7 @@ export function App() {
         setProfile(newProfile);
       }
 
+      setProfileLoading(false);
       setLoading(false);
     };
 
@@ -170,6 +174,7 @@ export function App() {
     } = client.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT' || !session) {
         setProfile(null);
+        setProfileLoading(false);
         setLoading(false);
       } else {
         void loadUserAndData();
@@ -321,9 +326,20 @@ export function App() {
 
   const handleEnterDemo = (role: UserRole) => {
     setIsDemoMode(true);
+    setProfileLoading(false);
     if (role === 'owner') setProfile(DEMO_OWNER_PROFILE);
     else if (role === 'rider') setProfile(DEMO_RIDER_PROFILE);
     else setProfile(DEMO_CUSTOMER_PROFILE);
+  };
+
+  const handleGoogleSignInForAdmin = async () => {
+    if (!supabase) return;
+    localStorage.removeItem(PROFILE_CACHE_KEY);
+    setIsDemoMode(false);
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.href },
+    });
   };
 
   const handleSignOut = async () => {
@@ -684,6 +700,7 @@ export function App() {
   };
 
   const needsOnboarding =
+    !profileLoading &&
     Boolean(profile) &&
     profile?.role === 'customer' &&
     (!profile.phone || !profile.address);
@@ -798,19 +815,47 @@ export function App() {
               />
             ) : profile.role !== 'owner' ? (
               <div className="min-h-dvh flex flex-col items-center justify-center p-6 text-center">
-                <p className="text-lg font-black text-red-600">
-                  Owner Access Required
-                </p>
-                <p className="text-xs text-slate-600 mt-1">
-                  This route is restricted to role === &apos;owner&apos;.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void handleSignOut()}
-                  className="mt-4 btn-3d-red rounded-2xl px-5 py-2.5 text-xs font-extrabold cursor-pointer"
-                >
-                  Switch Account
-                </button>
+                <div className="w-full max-w-sm glass-modal rounded-3xl p-6 space-y-4">
+                  <p className="text-lg font-black text-red-600">
+                    Owner Access Required
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Signed in as <span className="font-bold">{profile.email}</span> (role:{' '}
+                    {profile.role}). Sign in with your Owner Google account below.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleGoogleSignInForAdmin()}
+                    className="w-full btn-3d-white rounded-2xl py-3 px-4 flex items-center justify-center gap-2.5 text-xs font-extrabold cursor-pointer"
+                  >
+                    <svg className="w-4 h-4" viewBox="0 0 24 24">
+                      <path
+                        fill="#EA4335"
+                        d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.77 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.91 6.16-4.91z"
+                      />
+                      <path
+                        fill="#4285F4"
+                        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.44c-.28 1.48-1.12 2.73-2.38 3.57l3.69 2.86c2.16-1.99 3.74-4.92 3.74-8.67z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 23c3.24 0 5.95-1.08 7.93-2.91l-3.69-2.86c-1.08.72-2.45 1.16-4.24 1.16-2.86 0-5.29-2.31-6.16-4.91H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                      />
+                    </svg>
+                    Continue with Google
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="w-full btn-3d-red rounded-2xl py-2.5 px-4 text-xs font-extrabold cursor-pointer"
+                  >
+                    Switch Account / Logout
+                  </button>
+                </div>
               </div>
             ) : (
               <OwnerAdminPanel
