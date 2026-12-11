@@ -1,0 +1,384 @@
+import React, { useState } from 'react';
+import { Save, Printer, Navigation, Upload, QrCode, MessageCircle } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import type { StoreSettings } from '../../types/database';
+import { detectCurrentLocation } from '../../utils/location';
+import { uploadCompressedImage } from '../../utils/imageCompression';
+
+interface BrandingLocationTabProps {
+  storeSettings: StoreSettings;
+  onSaveSettings: (updates: Partial<StoreSettings>) => Promise<void>;
+}
+
+export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
+  storeSettings,
+  onSaveSettings,
+}) => {
+  const [form, setForm] = useState<StoreSettings>(storeSettings);
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState(false);
+  const [showPoster, setShowPoster] = useState(false);
+  const [offerText, setOfferText] = useState(
+    'Weekend Dhamaka Offer at A to Z General Store! Get 10% OFF with code WELCOME10. Order now for 15-min delivery in Daltonganj!'
+  );
+
+  const uploadBrandingFile = async (
+    file: File,
+    field: 'logo_url' | 'shop_upi_qr_url'
+  ) => {
+    const url = await uploadCompressedImage('product-images', `branding/${field}`, file);
+    setForm((prev) => ({ ...prev, [field]: url }));
+  };
+
+  const handleDetectShopGps = async () => {
+    const loc = await detectCurrentLocation();
+    setForm((prev) => ({ ...prev, store_lat: loc.lat, store_lng: loc.lng }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setSavedMsg(false);
+    try {
+      await onSaveSettings(form);
+      setSavedMsg(true);
+      setTimeout(() => setSavedMsg(false), 2500);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const storeUrl = window.location.origin;
+
+  return (
+    <div className="space-y-6">
+      <form
+        onSubmit={handleSubmit}
+        className="card-3d rounded-3xl p-4 sm:p-5 space-y-4 no-print"
+      >
+        <h3 className="text-sm font-black text-slate-900">
+          Store Branding, UPI QR &amp; Daltonganj Delivery Zone
+        </h3>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Store Name
+            </label>
+            <input
+              type="text"
+              value={form.store_name}
+              onChange={(e) => setForm({ ...form, store_name: e.target.value })}
+              className="w-full input-clean rounded-xl px-3.5 py-2.5 text-xs font-bold"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Delivery Time Badge
+            </label>
+            <input
+              type="text"
+              value={form.delivery_time}
+              onChange={(e) => setForm({ ...form, delivery_time: e.target.value })}
+              className="w-full input-clean rounded-xl px-3.5 py-2.5 text-xs"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Store Logo URL / Upload
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={form.logo_url}
+                onChange={(e) => setForm({ ...form, logo_url: e.target.value })}
+                className="flex-1 input-clean rounded-xl px-3.5 py-2.5 text-xs"
+              />
+              <label className="btn-3d-white rounded-xl px-3 py-2.5 text-xs font-bold flex items-center gap-1 cursor-pointer">
+                <Upload className="w-3.5 h-3.5 text-red-600" />
+                Logo
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void uploadBrandingFile(f, 'logo_url');
+                  }}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Live Store Ticker Notice Bar
+            </label>
+            <input
+              type="text"
+              value={form.ticker_notice || ''}
+              onChange={(e) => setForm({ ...form, ticker_notice: e.target.value })}
+              className="w-full input-clean rounded-xl px-3.5 py-2.5 text-xs"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Shop UPI ID
+            </label>
+            <input
+              type="text"
+              value={form.shop_upi_id}
+              onChange={(e) => setForm({ ...form, shop_upi_id: e.target.value })}
+              placeholder="merchant@upi"
+              className="w-full input-clean rounded-xl px-3.5 py-2.5 text-xs"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Upload Shop UPI QR Code Image
+            </label>
+            <div className="flex gap-2 items-center">
+              <label className="flex-1 btn-3d-white rounded-xl px-3 py-2.5 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer">
+                <Upload className="w-3.5 h-3.5 text-red-600" />
+                {form.shop_upi_qr_url ? 'Change UPI QR' : 'Upload UPI QR'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void uploadBrandingFile(f, 'shop_upi_qr_url');
+                  }}
+                  className="hidden"
+                />
+              </label>
+              {form.shop_upi_qr_url && (
+                <img
+                  src={form.shop_upi_qr_url}
+                  alt="UPI QR"
+                  className="w-9 h-9 rounded-lg object-cover border"
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Free Delivery Min (₹)
+              </label>
+              <input
+                type="number"
+                value={form.min_order_free_delivery}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    min_order_free_delivery: Number(e.target.value) || 0,
+                  })
+                }
+                className="w-full input-clean rounded-xl px-3 py-2.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Delivery Fee (₹)
+              </label>
+              <input
+                type="number"
+                value={form.delivery_fee}
+                onChange={(e) =>
+                  setForm({ ...form, delivery_fee: Number(e.target.value) || 0 })
+                }
+                className="w-full input-clean rounded-xl px-3 py-2.5 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Free Gift Above (₹)
+              </label>
+              <input
+                type="number"
+                value={form.free_gift_above || 499}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    free_gift_above: Number(e.target.value) || 0,
+                  })
+                }
+                className="w-full input-clean rounded-xl px-3 py-2.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Free Gift Title
+              </label>
+              <input
+                type="text"
+                value={form.free_gift_title || ''}
+                onChange={(e) =>
+                  setForm({ ...form, free_gift_title: e.target.value })
+                }
+                className="w-full input-clean rounded-xl px-3 py-2.5 text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Allowed Area Name
+            </label>
+            <input
+              type="text"
+              value={form.allowed_area_name}
+              onChange={(e) =>
+                setForm({ ...form, allowed_area_name: e.target.value })
+              }
+              className="w-full input-clean rounded-xl px-3.5 py-2.5 text-xs"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Delivery Radius (km)
+            </label>
+            <input
+              type="number"
+              step="0.5"
+              value={form.delivery_radius_km}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  delivery_radius_km: Number(e.target.value) || 1,
+                })
+              }
+              className="w-full input-clean rounded-xl px-3.5 py-2.5 text-xs"
+            />
+          </div>
+
+          <div className="sm:col-span-2 flex items-center justify-between rounded-2xl bg-slate-50 border border-slate-200 p-3">
+            <div className="text-xs">
+              <p className="font-bold text-slate-800">
+                Shop GPS: {form.store_lat.toFixed(4)}, {form.store_lng.toFixed(4)}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Used for Haversine delivery radius validation
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleDetectShopGps()}
+              className="btn-3d-yellow rounded-xl px-3 py-2 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              Use Current GPS Location
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="w-full btn-3d-red rounded-2xl py-3 text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <Save className="w-4 h-4" />
+          {saving ? 'Saving Settings...' : savedMsg ? 'Saved Successfully!' : 'Save Store Settings'}
+        </button>
+      </form>
+
+      {/* 1-Click WhatsApp Offer Broadcast Card */}
+      <div className="card-3d rounded-3xl p-4 sm:p-5 space-y-3 no-print">
+        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+          <MessageCircle className="w-4 h-4 text-emerald-600" />
+          1-Click WhatsApp Offer Broadcast
+        </h3>
+        <textarea
+          rows={2}
+          value={offerText}
+          onChange={(e) => setOfferText(e.target.value)}
+          className="w-full input-clean rounded-xl px-3.5 py-2 text-xs resize-none"
+        />
+        <button
+          type="button"
+          onClick={() =>
+            window.open(
+              `https://wa.me/?text=${encodeURIComponent(`${offerText}\n${storeUrl}`)}`,
+              '_blank'
+            )
+          }
+          className="btn-3d-yellow rounded-xl px-4 py-2.5 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+        >
+          <MessageCircle className="w-4 h-4 text-emerald-700" />
+          Broadcast on WhatsApp
+        </button>
+      </div>
+
+      {/* Printable A4 Shop QR Standee Poster */}
+      <div className="card-3d rounded-3xl p-4 sm:p-5 space-y-4">
+        <div className="flex items-center justify-between no-print">
+          <div>
+            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+              <QrCode className="w-4 h-4 text-red-600" />
+              A4 Shop QR Standee Poster
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Print and display at your counter for instant scanning
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPoster((s) => !s)}
+              className="btn-3d-white rounded-xl px-3 py-2 text-xs font-bold cursor-pointer"
+            >
+              {showPoster ? 'Hide Preview' : 'Preview Poster'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowPoster(true);
+                setTimeout(() => window.print(), 150);
+              }}
+              className="btn-3d-yellow rounded-xl px-3 py-2 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print A4
+            </button>
+          </div>
+        </div>
+
+        {showPoster && (
+          <div className="rounded-3xl border-4 border-[#F8CB46] bg-white p-8 text-center space-y-5 max-w-md mx-auto">
+            <img
+              src={form.logo_url || '/icon-192.svg'}
+              alt={form.store_name}
+              className="w-20 h-20 rounded-2xl mx-auto object-cover border-2 border-yellow-400"
+            />
+            <div>
+              <span className="px-3 py-1 rounded-full bg-red-600 text-white text-xs font-extrabold">
+                {form.delivery_time} EXPRESS DELIVERY
+              </span>
+              <h2 className="text-2xl font-black text-slate-900 mt-3">
+                {form.store_name}
+              </h2>
+              <p className="text-sm font-semibold text-slate-600 mt-1">
+                Scan to order groceries &amp; daily essentials in {form.allowed_area_name}!
+              </p>
+            </div>
+            <div className="inline-block p-4 rounded-3xl bg-[#F8CB46] shadow-md">
+              <div className="bg-white p-3 rounded-2xl">
+                <QRCodeSVG value={storeUrl} size={180} />
+              </div>
+            </div>
+            <p className="text-xs font-bold text-slate-500">{storeUrl}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

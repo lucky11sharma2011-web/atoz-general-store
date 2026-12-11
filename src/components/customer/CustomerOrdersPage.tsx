@@ -1,0 +1,296 @@
+import React from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Clock,
+  PackageCheck,
+  Bike,
+  CheckCircle2,
+  MapPin,
+  Phone,
+  ShieldCheck,
+  ChevronRight,
+  Receipt,
+} from 'lucide-react';
+import type { Order, OrderStatus, Profile, StoreSettings } from '../../types/database';
+
+interface CustomerOrdersPageProps {
+  profile: Profile;
+  orders: Order[];
+  storeSettings: StoreSettings;
+}
+
+const TIMELINE_STEPS: { status: OrderStatus; label: string; icon: React.ReactNode }[] = [
+  { status: 'Placed', label: 'Order Placed', icon: <Clock className="w-4 h-4" /> },
+  { status: 'Packing', label: 'Packing Bag', icon: <PackageCheck className="w-4 h-4" /> },
+  { status: 'Out for Delivery', label: 'Out for Delivery', icon: <Bike className="w-4 h-4" /> },
+  { status: 'Delivered', label: 'Delivered', icon: <CheckCircle2 className="w-4 h-4" /> },
+];
+
+export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
+  profile,
+  orders,
+  storeSettings,
+}) => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+
+  const myOrders = orders.filter((o) => o.customer_id === profile.id);
+  const selectedOrder = id ? myOrders.find((o) => o.id === id) : null;
+
+  const storePhone = storeSettings.store_phone || '9811223344';
+
+  if (selectedOrder) {
+    const currentIdx = TIMELINE_STEPS.findIndex(
+      (s) => s.status === selectedOrder.status
+    );
+
+    return (
+      <div className="min-h-dvh pb-16 bg-[#F8FAFC]">
+        <header className="sticky top-0 z-30 glass-sticky px-4 py-3">
+          <div className="max-w-2xl mx-auto flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => navigate('/orders')}
+              className="btn-3d-white rounded-xl p-2 cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="text-center">
+              <h1 className="text-sm font-black text-slate-900">
+                Order #{selectedOrder.id.slice(-6).toUpperCase()}
+              </h1>
+              <p className="text-[11px] font-bold text-slate-500">
+                {new Date(selectedOrder.created_at).toLocaleString()}
+              </p>
+            </div>
+            <a
+              href={`tel:${storePhone}`}
+              className="btn-3d-yellow rounded-xl px-3 py-2 text-xs font-extrabold flex items-center gap-1"
+            >
+              <Phone className="w-3.5 h-3.5 text-red-600" />
+              Call
+            </a>
+          </div>
+        </header>
+
+        <main className="max-w-2xl mx-auto px-4 pt-5 space-y-4">
+          {/* Real-time Visual Status Timeline */}
+          <div className="card-3d rounded-3xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-black text-slate-900">
+                Live Order Status
+              </h2>
+              <span className="px-3 py-1 rounded-full bg-[#F8CB46] text-slate-900 text-xs font-extrabold">
+                {selectedOrder.status}
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {TIMELINE_STEPS.map((step, idx) => {
+                const done = idx <= currentIdx;
+                const current = idx === currentIdx;
+                return (
+                  <div key={step.status} className="flex items-center gap-3">
+                    <div
+                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                        done
+                          ? 'bg-red-600 text-white'
+                          : 'bg-slate-100 text-slate-400'
+                      }`}
+                    >
+                      {step.icon}
+                    </div>
+                    <div className="flex-1">
+                      <p
+                        className={`text-xs font-extrabold ${
+                          current
+                            ? 'text-red-600'
+                            : done
+                            ? 'text-slate-900'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {step.label}
+                      </p>
+                    </div>
+                    {done && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 4-Digit Delivery OTP for Prepaid UPI */}
+            {selectedOrder.payment_method === 'UPI' &&
+              selectedOrder.delivery_otp && (
+                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+                    <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                    <span>4-Digit Delivery Verification OTP:</span>
+                  </div>
+                  <span className="text-base font-black tracking-widest text-red-600 bg-white px-3 py-1 rounded-xl border border-emerald-200">
+                    {selectedOrder.delivery_otp}
+                  </span>
+                </div>
+              )}
+          </div>
+
+          {/* Complete Itemized Bill Breakdown */}
+          <div className="card-3d rounded-3xl p-5 space-y-3">
+            <h2 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+              <Receipt className="w-4 h-4 text-red-600" />
+              Itemized Bill Breakdown
+            </h2>
+
+            <div className="space-y-2.5">
+              {selectedOrder.items.map((item) => (
+                <div
+                  key={item.product_id}
+                  className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 border border-slate-100 p-2.5"
+                >
+                  <img
+                    src={item.image_url}
+                    alt={item.name}
+                    className="w-11 h-11 rounded-xl object-cover bg-white shrink-0"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-extrabold text-slate-900 truncate">
+                      {item.name}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {item.unit} × {item.quantity} • ₹{item.price} each
+                    </p>
+                  </div>
+                  <span className="text-xs font-black text-slate-900">
+                    ₹{item.price * item.quantity}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-slate-200 pt-3 space-y-1.5 text-xs">
+              <div className="flex justify-between text-slate-600">
+                <span>Items Subtotal</span>
+                <span>₹{selectedOrder.subtotal}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Delivery Fee</span>
+                <span>
+                  {selectedOrder.delivery_fee === 0
+                    ? 'FREE'
+                    : `₹${selectedOrder.delivery_fee}`}
+                </span>
+              </div>
+              {selectedOrder.discount_amount > 0 && (
+                <div className="flex justify-between text-emerald-700 font-bold">
+                  <span>
+                    Coupon Discount{' '}
+                    {selectedOrder.coupon_code ? `(${selectedOrder.coupon_code})` : ''}
+                  </span>
+                  <span>-₹{selectedOrder.discount_amount}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-black text-slate-900 text-sm pt-2 border-t border-slate-200">
+                <span>Grand Total</span>
+                <span>₹{selectedOrder.total_amount}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Payment & Delivery Address */}
+          <div className="card-3d rounded-3xl p-5 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-500">Payment Method</span>
+              <span className="font-extrabold text-slate-900">
+                {selectedOrder.payment_method === 'UPI'
+                  ? `Online UPI (${selectedOrder.payment_status || 'Pending'})`
+                  : 'Cash on Delivery (COD)'}
+              </span>
+            </div>
+
+            <div className="flex items-start gap-2 pt-2 border-t border-slate-100 text-slate-700">
+              <MapPin className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span>{selectedOrder.delivery_address}</span>
+            </div>
+
+            <a
+              href={`tel:${storePhone}`}
+              className="w-full btn-3d-yellow rounded-2xl py-3 text-xs font-extrabold flex items-center justify-center gap-2 mt-2"
+            >
+              <Phone className="w-4 h-4 text-red-600" />
+              Call Store / Rider Support
+            </a>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh pb-16 bg-[#F8FAFC]">
+      <header className="sticky top-0 z-30 glass-sticky px-4 py-3">
+        <div className="max-w-2xl mx-auto flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="btn-3d-white rounded-xl p-2 cursor-pointer"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <h1 className="text-base font-black text-slate-900">My Orders</h1>
+          <div className="w-9" />
+        </div>
+      </header>
+
+      <main className="max-w-2xl mx-auto px-4 pt-5 space-y-3.5">
+        {myOrders.length === 0 ? (
+          <div className="card-3d rounded-3xl p-10 text-center space-y-3">
+            <p className="text-sm font-extrabold text-slate-900">
+              You haven&apos;t placed any orders yet
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="btn-3d-yellow rounded-2xl px-5 py-2.5 text-xs font-extrabold cursor-pointer"
+            >
+              Start Shopping
+            </button>
+          </div>
+        ) : (
+          myOrders.map((order) => (
+            <button
+              key={order.id}
+              type="button"
+              onClick={() => navigate(`/orders/${order.id}`)}
+              className="w-full text-left card-3d rounded-3xl p-4 space-y-2.5 cursor-pointer hover:border-red-400"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#F8CB46] text-slate-900 text-[10px] font-extrabold">
+                    {order.status}
+                  </span>
+                  <p className="text-xs font-extrabold text-slate-900 mt-1">
+                    Order #{order.id.slice(-6).toUpperCase()} • {order.items.length} items
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {new Date(order.created_at).toLocaleString()}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-black text-red-600">
+                    ₹{order.total_amount}
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-600 truncate">
+                {order.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}
+              </p>
+            </button>
+          ))
+        )}
+      </main>
+    </div>
+  );
+};

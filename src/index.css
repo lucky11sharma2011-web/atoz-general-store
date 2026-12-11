@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #F8FAFC;
+    color: #0F172A;
+    overflow-x: hidden;
+  }
+}
+
+/* Soft Blinkit-style Clean White & Warm Yellow Ambient Backdrop */
+.store-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 10% 0%, rgba(248, 203, 70, 0.22) 0%, transparent 45%),
+    radial-gradient(circle at 95% 8%, rgba(239, 68, 68, 0.08) 0%, transparent 40%),
+    linear-gradient(180deg, #FFFDF5 0%, #F8FAFC 45%, #F1F5F9 100%);
+}
+
+/* Subtle Glassmorphism Sticky Bars & Modals */
+.glass-sticky {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 8px 24px -10px rgba(15, 23, 42, 0.12);
+}
+
+.glass-modal {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    0 24px 48px -12px rgba(15, 23, 42, 0.22),
+    0 4px 16px rgba(15, 23, 42, 0.08);
+}
+
+/* Soft 3D Card Elevation */
+.card-3d {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-shadow:
+    0 8px 20px -8px rgba(15, 23, 42, 0.1),
+    0 2px 6px rgba(15, 23, 42, 0.04);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.card-3d:hover {
+  box-shadow:
+    0 14px 28px -10px rgba(15, 23, 42, 0.14),
+    0 4px 10px rgba(15, 23, 42, 0.06);
+}
+
+/* Tactile 3D Buttons: Yellow, Red, White */
+.btn-3d-yellow {
+  background: linear-gradient(180deg, #FACC15 0%, #F8CB46 100%);
+  color: #0F172A;
+  border: 1px solid #EAB308;
+  box-shadow:
+    0 4px 0 #CA8A04,
+    0 8px 16px -4px rgba(234, 179, 8, 0.35);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+.btn-3d-yellow:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #CA8A04, 0 4px 8px -2px rgba(234, 179, 8, 0.3);
+}
+
+.btn-3d-red {
+  background: linear-gradient(180deg, #EF4444 0%, #DC2626 100%);
+  color: #FFFFFF;
+  border: 1px solid #B91C1C;
+  box-shadow:
+    0 4px 0 #991B1B,
+    0 8px 16px -4px rgba(220, 38, 38, 0.35);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+.btn-3d-red:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #991B1B, 0 4px 8px -2px rgba(220, 38, 38, 0.3);
+}
+
+.btn-3d-white {
+  background: #FFFFFF;
+  color: #0F172A;
+  border: 1px solid #CBD5E1;
+  box-shadow:
+    0 3px 0 #CBD5E1,
+    0 6px 12px -4px rgba(15, 23, 42, 0.08);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+.btn-3d-white:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #CBD5E1;
+}
+
+.input-clean {
+  background: #F8FAFC;
+  border: 1px solid #CBD5E1;
+  color: #0F172A;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.input-clean:focus {
+  outline: none;
+  background: #FFFFFF;
+  border-color: #EAB308;
+  box-shadow: 0 0 0 3px rgba(248, 203, 70, 0.3);
+}
+
+/* Hide scrollbars cleanly */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Print utilities for Thermal Packing Slip & A4 Standee Poster */
+@media print {
+  body {
+    background: #FFFFFF !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}

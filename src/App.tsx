@@ -1,0 +1,877 @@
+import { useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import {
+  DEMO_CATEGORIES,
+  DEMO_COUPONS,
+  DEMO_CUSTOMER_PROFILE,
+  DEMO_INITIAL_ORDERS,
+  DEMO_OWNER_PROFILE,
+  DEMO_PRODUCTS,
+  DEMO_RIDER_PROFILE,
+  DEMO_STORE_SETTINGS,
+} from './data/demoData';
+import type {
+  CartMap,
+  Category,
+  Coupon,
+  DeliverySlot,
+  Order,
+  OrderItem,
+  OrderStatus,
+  OutOfStockPref,
+  PaymentMethod,
+  Product,
+  Profile,
+  SavedAddress,
+  StoreSettings,
+  UserRole,
+} from './types/database';
+import { AuthScreen } from './components/AuthScreen';
+import { OnboardingModal } from './components/OnboardingModal';
+import { CustomerStorefront } from './components/customer/CustomerStorefront';
+import { ProductDetailPage } from './components/customer/ProductDetailPage';
+import { CustomerOrdersPage } from './components/customer/CustomerOrdersPage';
+import { OwnerAdminPanel } from './components/owner/OwnerAdminPanel';
+import { DeliveryRiderView } from './components/delivery/DeliveryRiderView';
+import { detectCurrentLocation } from './utils/location';
+import {
+  playNewOrderChime,
+  requestNotificationPermission,
+  sendPushNotification,
+} from './utils/notifications';
+
+const PROFILE_CACHE_KEY = 'atoz_cached_profile';
+const CART_CACHE_KEY = 'atoz_cached_cart';
+
+function readCachedProfile(): Profile | null {
+  try {
+    const raw = localStorage.getItem(PROFILE_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as Profile) : null;
+  } catch {
+    return null;
+  }
+}
+
+function readCachedCart(): CartMap {
+  try {
+    const raw = localStorage.getItem(CART_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as CartMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function App() {
+  const cachedProfile = readCachedProfile();
+  const [loading, setLoading] = useState(isSupabaseConfigured && !cachedProfile);
+  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [profile, setProfile] = useState<Profile | null>(cachedProfile);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEMO_STORE_SETTINGS);
+  const [categories, setCategories] = useState<Category[]>(DEMO_CATEGORIES);
+  const [products, setProducts] = useState<Product[]>(DEMO_PRODUCTS);
+  const [coupons, setCoupons] = useState<Coupon[]>(DEMO_COUPONS);
+  const [orders, setOrders] = useState<Order[]>(DEMO_INITIAL_ORDERS);
+  const [cart, setCart] = useState<CartMap>(readCachedCart);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [incomingAlertOrder, setIncomingAlertOrder] = useState<Order | null>(null);
+
+  // Sync profile & cart to localStorage for permanent auto-login & hydration
+  useEffect(() => {
+    try {
+      if (profile) {
+        localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profile));
+      } else {
+        localStorage.removeItem(PROFILE_CACHE_KEY);
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CART_CACHE_KEY, JSON.stringify(cart));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [cart]);
+
+  // Load Supabase session & profile
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+
+    let mounted = true;
+
+    const loadUserAndData = async () => {
+      const {
+        data: { session },
+      } = await client.auth.getSession();
+
+      if (!mounted) return;
+
+      if (!session?.user) {
+        setProfile(null);
+        setLoading(false);
+        return;
+      }
+
+      const user = session.user;
+      const { data: existingProfile } = await client
+        .from('profiles')
+        .select(
+          'id,email,full_name,phone,address,lat,lng,saved_addresses,referral_code,is_blocked,role'
+        )
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (!mounted) return;
+
+      if (existingProfile) {
+        setProfile(existingProfile as Profile);
+      } else {
+        const newProfile: Profile = {
+          id: user.id,
+          email: user.email || '',
+          full_name:
+            (user.user_metadata?.full_name as string | undefined) ||
+            (user.user_metadata?.name as string | undefined) ||
+            null,
+          phone: null,
+          address: null,
+          referral_code: `ATOZ-${user.id.slice(0, 5).toUpperCase()}`,
+          role: 'customer',
+        };
+        await client.from('profiles').upsert(
+          {
+            id: newProfile.id,
+            email: newProfile.email,
+            full_name: newProfile.full_name,
+            phone: null,
+            address: null,
+            lat: null,
+            lng: null,
+            role: newProfile.role,
+          },
+          { onConflict: 'id' }
+        );
+        setProfile(newProfile);
+      }
+
+      setLoading(false);
+    };
+
+    void loadUserAndData();
+
+    const {
+      data: { subscription },
+    } = client.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || !session) {
+        setProfile(null);
+        setLoading(false);
+      } else {
+        void loadUserAndData();
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  // Fetch initial Supabase data & subscribe to Realtime
+  const profileId = profile?.id;
+  const profileRole = profile?.role;
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client || isDemoMode || !profileId || !profileRole) return;
+
+    const fetchInitial = async () => {
+      const [settingsRes, catsRes, productsRes, couponsRes, ordersRes] =
+        await Promise.all([
+          client
+            .from('store_settings')
+            .select(
+              'id,is_open,store_name,logo_url,delivery_time,banner_title,banner_subtitle,banner_image_url,shop_upi_id,shop_upi_qr_url,ticker_notice,free_gift_above,free_gift_title,min_order_free_delivery,delivery_fee,store_lat,store_lng,delivery_radius_km,allowed_area_name,store_phone'
+            )
+            .eq('id', 1)
+            .maybeSingle(),
+          client
+            .from('categories')
+            .select('id,name,image_url,sort_order')
+            .order('sort_order', { ascending: true }),
+          client
+            .from('products')
+            .select(
+              'id,category,name,unit,price,mrp,cost_price,image_url,in_stock,stock_qty,description,highlights,keywords,variants,is_flash_deal,flash_deal_ends_at,is_ration_combo,bulk_min_qty,bulk_price,expiry_date,barcode,is_loose,price_per_unit,weight_rate_unit'
+            )
+            .order('created_at', { ascending: false }),
+          client
+            .from('coupons')
+            .select('id,code,discount_type,discount_value,min_order_amount,is_active')
+            .order('created_at', { ascending: false }),
+          client
+            .from('orders')
+            .select(
+              'id,customer_id,customer_name,customer_phone,delivery_address,customer_lat,customer_lng,maps_url,items,subtotal,delivery_fee,discount_amount,coupon_code,total_amount,order_profit,payment_method,payment_status,payment_screenshot_url,delivery_otp,otp_verified,empty_jar_return,rider_cash_settled,status,custom_note,out_of_stock_pref,delivery_slot,created_at'
+            )
+            .order('created_at', { ascending: false }),
+        ]);
+
+      if (settingsRes.data) setStoreSettings(settingsRes.data as StoreSettings);
+      if (catsRes.data && catsRes.data.length > 0) setCategories(catsRes.data as Category[]);
+      if (productsRes.data) setProducts(productsRes.data as Product[]);
+      if (couponsRes.data) setCoupons(couponsRes.data as Coupon[]);
+      if (ordersRes.data) setOrders(ordersRes.data as Order[]);
+    };
+
+    void fetchInitial();
+
+    const channel = client
+      .channel('atoz-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'store_settings' },
+        (payload) => {
+          if (payload.new) setStoreSettings(payload.new as StoreSettings);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'categories' },
+        (payload) => {
+          if (payload.eventType === 'INSERT' && payload.new) {
+            setCategories((prev) => [...prev, payload.new as Category]);
+          } else if (payload.eventType === 'UPDATE' && payload.new) {
+            const updated = payload.new as Category;
+            setCategories((prev) =>
+              prev
+                .map((c) => (c.id === updated.id ? updated : c))
+                .sort((a, b) => a.sort_order - b.sort_order)
+            );
+          } else if (payload.eventType === 'DELETE' && payload.old) {
+            const delId = (payload.old as { id: string }).id;
+            setCategories((prev) => prev.filter((c) => c.id !== delId));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'products' },
+        (payload) => {
+          if (payload.eventType === 'INSERT' && payload.new) {
+            setProducts((prev) => [payload.new as Product, ...prev]);
+          } else if (payload.eventType === 'UPDATE' && payload.new) {
+            const updated = payload.new as Product;
+            setProducts((prev) =>
+              prev.map((p) => (p.id === updated.id ? updated : p))
+            );
+          } else if (payload.eventType === 'DELETE' && payload.old) {
+            const delId = (payload.old as { id: string }).id;
+            setProducts((prev) => prev.filter((p) => p.id !== delId));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'orders' },
+        (payload) => {
+          if (payload.eventType === 'INSERT' && payload.new) {
+            const incoming = payload.new as Order;
+            setOrders((prev) => [incoming, ...prev]);
+            if (profileRole === 'owner') {
+              playNewOrderChime();
+              setIncomingAlertOrder(incoming);
+              void sendPushNotification(
+                `New Order ₹${incoming.total_amount}`,
+                `${incoming.customer_name} • ${incoming.items.length} items`,
+                '/admin-icon.svg'
+              );
+            }
+          } else if (payload.eventType === 'UPDATE' && payload.new) {
+            const updated = payload.new as Order;
+            setOrders((prev) =>
+              prev.map((o) => (o.id === updated.id ? updated : o))
+            );
+            if (
+              profileRole === 'customer' &&
+              updated.customer_id === profileId
+            ) {
+              void sendPushNotification(
+                `Order ${updated.status}`,
+                `Your A to Z General Store order is now ${updated.status}.`
+              );
+            }
+          } else if (payload.eventType === 'DELETE' && payload.old) {
+            const delId = (payload.old as { id: string }).id;
+            setOrders((prev) => prev.filter((o) => o.id !== delId));
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [isDemoMode, profileId, profileRole]);
+
+  const handleEnterDemo = (role: UserRole) => {
+    setIsDemoMode(true);
+    if (role === 'owner') setProfile(DEMO_OWNER_PROFILE);
+    else if (role === 'rider') setProfile(DEMO_RIDER_PROFILE);
+    else setProfile(DEMO_CUSTOMER_PROFILE);
+  };
+
+  const handleSignOut = async () => {
+    if (supabase && !isDemoMode) {
+      await supabase.auth.signOut();
+    }
+    localStorage.removeItem(PROFILE_CACHE_KEY);
+    setIsDemoMode(false);
+    setProfile(null);
+  };
+
+  const handleAddToCart = (productId: string) => {
+    setCart((prev) => ({ ...prev, [productId]: (prev[productId] || 0) + 1 }));
+  };
+
+  const handleRemoveFromCart = (productId: string) => {
+    setCart((prev) => {
+      const nextQty = (prev[productId] || 0) - 1;
+      if (nextQty <= 0) {
+        const { [productId]: _, ...rest } = prev;
+        return rest;
+      }
+      return { ...prev, [productId]: nextQty };
+    });
+  };
+
+  const handleAddManyToCart = (items: OrderItem[]) => {
+    setCart((prev) => {
+      const next = { ...prev };
+      for (const item of items) {
+        next[item.product_id] = (next[item.product_id] || 0) + item.quantity;
+      }
+      return next;
+    });
+    setCheckoutOpen(true);
+  };
+
+  const handleSaveOnboarding = async (
+    phone: string,
+    address: string,
+    lat?: number,
+    lng?: number,
+    mapsUrl?: string
+  ) => {
+    if (!profile) return;
+    const nextLat = lat ?? profile.lat ?? null;
+    const nextLng = lng ?? profile.lng ?? null;
+
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('profiles').upsert(
+        {
+          id: profile.id,
+          email: profile.email,
+          full_name: profile.full_name,
+          phone,
+          address,
+          lat: nextLat,
+          lng: nextLng,
+          role: profile.role,
+        },
+        { onConflict: 'id' }
+      );
+      if (error) {
+        console.error('Supabase profile upsert error:', error);
+        throw new Error(error.message || 'Failed to save profile.');
+      }
+    }
+
+    setProfile({
+      ...profile,
+      phone,
+      address,
+      lat: nextLat,
+      lng: nextLng,
+      maps_url: mapsUrl ?? profile.maps_url ?? null,
+    });
+  };
+
+  const handleDetectLocation = async () => {
+    if (!profile) return;
+    const loc = await detectCurrentLocation();
+    if (supabase && !isDemoMode) {
+      await supabase.from('profiles').upsert(
+        {
+          id: profile.id,
+          email: profile.email,
+          full_name: profile.full_name,
+          phone: profile.phone,
+          address: loc.address,
+          lat: loc.lat,
+          lng: loc.lng,
+          role: profile.role,
+        },
+        { onConflict: 'id' }
+      );
+    }
+    setProfile({
+      ...profile,
+      address: loc.address,
+      lat: loc.lat,
+      lng: loc.lng,
+      maps_url: loc.mapsUrl,
+    });
+  };
+
+  const handleSelectSavedAddress = (addr: SavedAddress) => {
+    if (!profile) return;
+    setProfile({
+      ...profile,
+      address: addr.address,
+      lat: addr.lat ?? profile.lat,
+      lng: addr.lng ?? profile.lng,
+      maps_url: addr.maps_url ?? profile.maps_url,
+    });
+  };
+
+  const handleSubmitProductRequest = async (query: string) => {
+    if (!profile) return;
+    if (supabase && !isDemoMode) {
+      await supabase.from('product_requests').insert({
+        customer_id: profile.id,
+        customer_name: profile.full_name || profile.email,
+        query,
+      });
+    }
+  };
+
+  const handlePlaceOrder = async (
+    items: OrderItem[],
+    payload: {
+      address: string;
+      paymentMethod: PaymentMethod;
+      paymentScreenshotUrl: string | null;
+      subtotal: number;
+      deliveryFee: number;
+      discountAmount: number;
+      couponCode: string | null;
+      totalAmount: number;
+      customNote: string;
+      outOfStockPref: OutOfStockPref;
+      deliverySlot: DeliverySlot;
+      emptyJarReturn: boolean;
+    }
+  ) => {
+    if (!profile) return;
+    if (profile.is_blocked) {
+      throw new Error('Your account is currently restricted. Please contact the store.');
+    }
+
+    void requestNotificationPermission();
+
+    const isPrepaidUpi = payload.paymentMethod === 'UPI';
+    const generatedOtp = isPrepaidUpi
+      ? String(Math.floor(1000 + Math.random() * 9000))
+      : null;
+
+    const totalCost = items.reduce(
+      (sum, i) => sum + (i.cost_price ?? Math.round(i.price * 0.8)) * i.quantity,
+      0
+    );
+    const orderProfit = Math.max(0, payload.subtotal - totalCost - payload.discountAmount);
+
+    const newOrderPayload = {
+      customer_id: profile.id,
+      customer_name: profile.full_name || profile.email.split('@')[0],
+      customer_phone: profile.phone || '9876543210',
+      delivery_address: payload.address,
+      customer_lat: profile.lat ?? null,
+      customer_lng: profile.lng ?? null,
+      maps_url: profile.maps_url ?? null,
+      items,
+      subtotal: payload.subtotal,
+      delivery_fee: payload.deliveryFee,
+      discount_amount: payload.discountAmount,
+      coupon_code: payload.couponCode,
+      total_amount: payload.totalAmount,
+      order_profit: orderProfit,
+      payment_method: payload.paymentMethod,
+      payment_status: isPrepaidUpi
+        ? ('Pending Verification' as const)
+        : ('Not Required' as const),
+      payment_screenshot_url: payload.paymentScreenshotUrl,
+      delivery_otp: generatedOtp,
+      otp_verified: false,
+      empty_jar_return: payload.emptyJarReturn,
+      rider_cash_settled: false,
+      status: 'Placed' as OrderStatus,
+      custom_note: payload.customNote,
+      out_of_stock_pref: payload.outOfStockPref,
+      delivery_slot: payload.deliverySlot,
+    };
+
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('orders').insert(newOrderPayload);
+      if (error) throw new Error(error.message);
+    } else {
+      const demoOrder: Order = {
+        ...newOrderPayload,
+        id: `ord-${Date.now()}`,
+        created_at: new Date().toISOString(),
+      };
+      setOrders((prev) => [demoOrder, ...prev]);
+    }
+    setCart({});
+  };
+
+  const handleSaveSettings = async (updates: Partial<StoreSettings>) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase
+        .from('store_settings')
+        .update({ ...updates, updated_at: new Date().toISOString() })
+        .eq('id', 1);
+      if (error) throw error;
+    }
+    setStoreSettings((prev) => ({ ...prev, ...updates }));
+  };
+
+  const handleUpdateOrder = async (orderId: string, updates: Partial<Order>) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase
+        .from('orders')
+        .update({ ...updates, updated_at: new Date().toISOString() })
+        .eq('id', orderId);
+      if (error) throw error;
+    }
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, ...updates } : o))
+    );
+  };
+
+  const handleDeleteOrder = async (orderId: string) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('orders').delete().eq('id', orderId);
+      if (error) throw error;
+    }
+    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+  };
+
+  const handleDeductStock = async (productId: string, qtyToDeduct: number) => {
+    const product = products.find((p) => p.id === productId);
+    if (!product) return;
+    const nextQty = Math.max(0, product.stock_qty - qtyToDeduct);
+    await handleUpdateProduct(productId, {
+      stock_qty: nextQty,
+      in_stock: nextQty > 0,
+    });
+  };
+
+  const handleBlockCustomer = async (customerId: string) => {
+    if (supabase && !isDemoMode) {
+      await supabase
+        .from('profiles')
+        .update({ is_blocked: true })
+        .eq('id', customerId);
+    }
+  };
+
+  const handleAddProduct = async (product: Omit<Product, 'id'>) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('products').insert(product);
+      if (error) throw error;
+    } else {
+      setProducts((prev) => [{ ...product, id: `prod-${Date.now()}` }, ...prev]);
+    }
+  };
+
+  const handleBulkAddProducts = async (items: Array<Omit<Product, 'id'>>) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('products').insert(items);
+      if (error) throw error;
+    } else {
+      const created = items.map((item, idx) => ({
+        ...item,
+        id: `prod-bulk-${Date.now()}-${idx}`,
+      }));
+      setProducts((prev) => [...created, ...prev]);
+    }
+  };
+
+  const handleUpdateProduct = async (id: string, updates: Partial<Product>) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase
+        .from('products')
+        .update({ ...updates, updated_at: new Date().toISOString() })
+        .eq('id', id);
+      if (error) throw error;
+    }
+    setProducts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, ...updates } : p))
+    );
+  };
+
+  const handleDeleteProduct = async (id: string) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('products').delete().eq('id', id);
+      if (error) throw error;
+    }
+    setProducts((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const handleAddCategory = async (cat: Omit<Category, 'id'>) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('categories').insert(cat);
+      if (error) throw error;
+    } else {
+      setCategories((prev) => [...prev, { ...cat, id: `cat-${Date.now()}` }]);
+    }
+  };
+
+  const handleUpdateCategory = async (id: string, updates: Partial<Category>) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('categories').update(updates).eq('id', id);
+      if (error) throw error;
+    }
+    setCategories((prev) =>
+      prev
+        .map((c) => (c.id === id ? { ...c, ...updates } : c))
+        .sort((a, b) => a.sort_order - b.sort_order)
+    );
+  };
+
+  const handleDeleteCategory = async (id: string) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('categories').delete().eq('id', id);
+      if (error) throw error;
+    }
+    setCategories((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const handleAddCoupon = async (coupon: Omit<Coupon, 'id'>) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('coupons').insert(coupon);
+      if (error) throw error;
+    } else {
+      setCoupons((prev) => [{ ...coupon, id: `coup-${Date.now()}` }, ...prev]);
+    }
+  };
+
+  const handleToggleCoupon = async (id: string, isActive: boolean) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase
+        .from('coupons')
+        .update({ is_active: isActive })
+        .eq('id', id);
+      if (error) throw error;
+    }
+    setCoupons((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, is_active: isActive } : c))
+    );
+  };
+
+  const handleDeleteCoupon = async (id: string) => {
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('coupons').delete().eq('id', id);
+      if (error) throw error;
+    }
+    setCoupons((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const needsOnboarding =
+    Boolean(profile) &&
+    profile?.role === 'customer' &&
+    (!profile.phone || !profile.address);
+
+  if (loading) {
+    return (
+      <>
+        <div className="store-bg" />
+        <div className="min-h-dvh flex flex-col items-center justify-center gap-3">
+          <Loader2 className="w-8 h-8 text-red-600 animate-spin" />
+          <p className="text-xs font-bold text-slate-600">
+            Loading A to Z General Store...
+          </p>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <BrowserRouter>
+      <div className="store-bg" />
+      <Routes>
+        <Route
+          path="/"
+          element={
+            !profile ? (
+              <AuthScreen onEnterDemo={handleEnterDemo} />
+            ) : (
+              <>
+                <CustomerStorefront
+                  profile={profile}
+                  categories={categories}
+                  products={products}
+                  coupons={coupons}
+                  storeSettings={storeSettings}
+                  orders={orders}
+                  cart={cart}
+                  onAdd={handleAddToCart}
+                  onRemove={handleRemoveFromCart}
+                  onAddMany={handleAddManyToCart}
+                  onDetectLocation={handleDetectLocation}
+                  onSelectSavedAddress={handleSelectSavedAddress}
+                  onSubmitProductRequest={handleSubmitProductRequest}
+                  onSignOut={() => void handleSignOut()}
+                  onPlaceOrder={handlePlaceOrder}
+                  checkoutOpen={checkoutOpen}
+                  setCheckoutOpen={setCheckoutOpen}
+                />
+                {needsOnboarding && (
+                  <OnboardingModal
+                    initialName={profile.full_name}
+                    onSave={handleSaveOnboarding}
+                  />
+                )}
+              </>
+            )
+          }
+        />
+
+        <Route
+          path="/product/:id"
+          element={
+            <ProductDetailPage
+              products={products}
+              cart={cart}
+              onAdd={handleAddToCart}
+              onRemove={handleRemoveFromCart}
+              onOpenCart={() => setCheckoutOpen(true)}
+            />
+          }
+        />
+
+        <Route
+          path="/orders"
+          element={
+            !profile ? (
+              <Navigate to="/" replace />
+            ) : (
+              <CustomerOrdersPage
+                profile={profile}
+                orders={orders}
+                storeSettings={storeSettings}
+              />
+            )
+          }
+        />
+
+        <Route
+          path="/orders/:id"
+          element={
+            !profile ? (
+              <Navigate to="/" replace />
+            ) : (
+              <CustomerOrdersPage
+                profile={profile}
+                orders={orders}
+                storeSettings={storeSettings}
+              />
+            )
+          }
+        />
+
+        <Route
+          path="/admin"
+          element={
+            !profile ? (
+              <AuthScreen
+                title="A to Z Store Admin"
+                subtitle="Sign in with your Shop Owner Google account to manage orders & inventory."
+                targetRole="owner"
+                onEnterDemo={handleEnterDemo}
+              />
+            ) : profile.role !== 'owner' ? (
+              <div className="min-h-dvh flex flex-col items-center justify-center p-6 text-center">
+                <p className="text-lg font-black text-red-600">
+                  Owner Access Required
+                </p>
+                <p className="text-xs text-slate-600 mt-1">
+                  This route is restricted to role === &apos;owner&apos;.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="mt-4 btn-3d-red rounded-2xl px-5 py-2.5 text-xs font-extrabold cursor-pointer"
+                >
+                  Switch Account
+                </button>
+              </div>
+            ) : (
+              <OwnerAdminPanel
+                storeSettings={storeSettings}
+                orders={orders}
+                products={products}
+                categories={categories}
+                coupons={coupons}
+                incomingAlertOrder={incomingAlertOrder}
+                onDismissAlertOrder={() => setIncomingAlertOrder(null)}
+                onSignOut={() => void handleSignOut()}
+                onToggleStoreOpen={(isOpen) =>
+                  handleSaveSettings({ is_open: isOpen })
+                }
+                onSaveSettings={handleSaveSettings}
+                onUpdateOrder={handleUpdateOrder}
+                onDeleteOrder={handleDeleteOrder}
+                onDeductStock={handleDeductStock}
+                onAddProduct={handleAddProduct}
+                onBulkAddProducts={handleBulkAddProducts}
+                onUpdateProduct={handleUpdateProduct}
+                onDeleteProduct={handleDeleteProduct}
+                onAddCategory={handleAddCategory}
+                onUpdateCategory={handleUpdateCategory}
+                onDeleteCategory={handleDeleteCategory}
+                onAddCoupon={handleAddCoupon}
+                onToggleCoupon={handleToggleCoupon}
+                onDeleteCoupon={handleDeleteCoupon}
+                onBlockCustomer={handleBlockCustomer}
+              />
+            )
+          }
+        />
+
+        <Route
+          path="/delivery"
+          element={
+            !profile ? (
+              <AuthScreen
+                title="A to Z Delivery Rider"
+                subtitle="Sign in with your Rider or Owner account to view active deliveries."
+                targetRole="rider"
+                onEnterDemo={handleEnterDemo}
+              />
+            ) : profile.role !== 'rider' && profile.role !== 'owner' ? (
+              <Navigate to="/" replace />
+            ) : (
+              <DeliveryRiderView
+                storeSettings={storeSettings}
+                orders={orders}
+                onUpdateOrder={handleUpdateOrder}
+                onSignOut={() => void handleSignOut()}
+              />
+            )
+          }
+        />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default App;

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
+  <rect width="192" height="192" rx="44" fill="#DC2626" />
+  <rect x="14" y="14" width="164" height="164" rx="34" fill="#FACC15" fill-opacity="0.16" stroke="#FACC15" stroke-width="3" />
+  <text x="96" y="108" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="56" fill="#FACC15">A2Z</text>
+  <text x="96" y="142" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="22" fill="#FFFFFF">ADMIN</text>
+</svg>
