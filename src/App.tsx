@@ -636,14 +636,65 @@ export function App() {
   };
 
   const handleSaveSettings = async (updates: Partial<StoreSettings>) => {
+    const merged: StoreSettings = { ...storeSettings, ...updates, id: 1 };
     if (supabase && !isDemoMode) {
+      const fullPayload = {
+        id: 1,
+        is_open: merged.is_open,
+        store_name: merged.store_name,
+        logo_url: merged.logo_url,
+        delivery_time: merged.delivery_time,
+        banner_title: merged.banner_title,
+        banner_subtitle: merged.banner_subtitle,
+        banner_image_url: merged.banner_image_url,
+        shop_upi_id: merged.shop_upi_id,
+        shop_upi_qr_url: merged.shop_upi_qr_url ?? null,
+        ticker_notice: merged.ticker_notice ?? null,
+        free_gift_above: merged.free_gift_above ?? 499,
+        free_gift_title: merged.free_gift_title ?? null,
+        min_order_free_delivery: merged.min_order_free_delivery,
+        delivery_fee: merged.delivery_fee,
+        store_lat: merged.store_lat,
+        store_lng: merged.store_lng,
+        delivery_radius_km: merged.delivery_radius_km,
+        allowed_area_name: merged.allowed_area_name,
+        updated_at: new Date().toISOString(),
+      };
+
       const { error } = await supabase
         .from('store_settings')
-        .update({ ...updates, updated_at: new Date().toISOString() })
-        .eq('id', 1);
-      if (error) throw error;
+        .upsert(fullPayload, { onConflict: 'id' });
+
+      if (error) {
+        // Fallback if optional columns (shop_upi_qr_url, ticker_notice, etc.) aren't in DB yet
+        if (error.code === 'PGRST204' || error.message.includes('column')) {
+          const corePayload = {
+            id: 1,
+            is_open: merged.is_open,
+            store_name: merged.store_name,
+            logo_url: merged.logo_url,
+            delivery_time: merged.delivery_time,
+            banner_title: merged.banner_title,
+            banner_subtitle: merged.banner_subtitle,
+            banner_image_url: merged.banner_image_url,
+            shop_upi_id: merged.shop_upi_id,
+            min_order_free_delivery: merged.min_order_free_delivery,
+            delivery_fee: merged.delivery_fee,
+            store_lat: merged.store_lat,
+            store_lng: merged.store_lng,
+            delivery_radius_km: merged.delivery_radius_km,
+            allowed_area_name: merged.allowed_area_name,
+          };
+          const { error: coreErr } = await supabase
+            .from('store_settings')
+            .upsert(corePayload, { onConflict: 'id' });
+          if (coreErr) throw new Error(coreErr.message);
+        } else {
+          throw new Error(error.message);
+        }
+      }
     }
-    setStoreSettings((prev) => ({ ...prev, ...updates }));
+    setStoreSettings(merged);
   };
 
   const handleUpdateOrder = async (orderId: string, updates: Partial<Order>) => {

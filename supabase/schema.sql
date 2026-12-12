@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS public.store_settings (
   store_lng DOUBLE PRECISION NOT NULL DEFAULT 84.0725,
   delivery_radius_km DOUBLE PRECISION NOT NULL DEFAULT 5,
   allowed_area_name TEXT NOT NULL DEFAULT 'Daltonganj',
+  store_phone TEXT DEFAULT '9811223344',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -204,7 +205,10 @@ CREATE POLICY "Public read products" ON public.products FOR SELECT USING (TRUE);
 CREATE POLICY "Public read coupons" ON public.coupons FOR SELECT USING (TRUE);
 
 -- Owner Management Policies
-CREATE POLICY "Owners update store_settings" ON public.store_settings FOR UPDATE USING (
+DROP POLICY IF EXISTS "Owners update store_settings" ON public.store_settings;
+CREATE POLICY "Owners manage store_settings" ON public.store_settings FOR ALL USING (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'owner')
+) WITH CHECK (
   EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'owner')
 );
 CREATE POLICY "Owners manage categories" ON public.categories FOR ALL USING (

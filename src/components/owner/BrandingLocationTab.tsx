@@ -19,7 +19,12 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
   const [form, setForm] = useState<StoreSettings>(storeSettings);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [showPoster, setShowPoster] = useState(false);
+
+  useEffect(() => {
+    setForm(storeSettings);
+  }, [storeSettings]);
   const [offerText, setOfferText] = useState(
     'Weekend Dhamaka Offer at A to Z General Store! Get 10% OFF with code WELCOME10. Order now for 15-min delivery in Daltonganj!'
   );
@@ -105,10 +110,19 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
     e.preventDefault();
     setSaving(true);
     setSavedMsg(false);
+    setSaveError(null);
     try {
       await onSaveSettings(form);
       setSavedMsg(true);
-      setTimeout(() => setSavedMsg(false), 2500);
+      setTimeout(() => setSavedMsg(false), 3000);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message: unknown }).message)
+          : 'Failed to save store settings.';
+      setSaveError(msg);
     } finally {
       setSaving(false);
     }
@@ -382,6 +396,12 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
             />
           </div>
         </div>
+
+        {saveError && (
+          <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-bold text-red-700">
+            {saveError}
+          </div>
+        )}
 
         <button
           type="submit"
