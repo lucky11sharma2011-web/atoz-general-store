@@ -45,6 +45,7 @@ import { triggerSendPush } from './utils/pushSubscription';
 
 const PROFILE_CACHE_KEY = 'atoz_cached_profile';
 const CART_CACHE_KEY = 'atoz_cached_cart';
+const HARDCODED_OWNER_EMAILS = ['sunildigitalstudio91@gmail.com'];
 
 function readCachedProfile(): Profile | null {
   try {
@@ -123,18 +124,41 @@ export function App() {
 
       setProfileLoading(true);
       const user = session.user;
-      const { data: existingProfile } = await client
-        .from('profiles')
-        .select(
-          'id,email,full_name,phone,address,lat,lng,saved_addresses,referral_code,is_blocked,role'
-        )
-        .eq('id', user.id)
-        .maybeSingle();
+      const userEmail = (user.email || '').toLowerCase().trim();
+
+      const [{ data: existingProfile }, { data: inviteRow }] = await Promise.all([
+        client
+          .from('profiles')
+          .select('id, email, full_name, phone, address, lat, lng, role')
+          .eq('id', user.id)
+          .maybeSingle(),
+        userEmail
+          ? client
+              .from('admin_invites')
+              .select('email')
+              .eq('email', userEmail)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
 
       if (!mounted) return;
 
+      const isOwnerFallback =
+        HARDCODED_OWNER_EMAILS.includes(userEmail) || Boolean(inviteRow);
+
       if (existingProfile) {
-        setProfile(existingProfile as Profile);
+        const freshProfile: Profile = {
+          ...(existingProfile as Profile),
+          role: isOwnerFallback
+            ? 'owner'
+            : ((existingProfile as Profile).role || 'customer'),
+        };
+        try {
+          localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(freshProfile));
+        } catch {
+          // ignore storage quota errors
+        }
+        setProfile(freshProfile);
       } else {
         const newProfile: Profile = {
           id: user.id,
@@ -146,7 +170,7 @@ export function App() {
           phone: null,
           address: null,
           referral_code: `ATOZ-${user.id.slice(0, 5).toUpperCase()}`,
-          role: 'customer',
+          role: isOwnerFallback ? 'owner' : 'customer',
         };
         await client.from('profiles').upsert(
           {
@@ -161,6 +185,11 @@ export function App() {
           },
           { onConflict: 'id' }
         );
+        try {
+          localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(newProfile));
+        } catch {
+          // ignore storage quota errors
+        }
         setProfile(newProfile);
       }
 

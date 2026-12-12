@@ -145,6 +145,37 @@ CREATE TABLE IF NOT EXISTS public.push_subscriptions (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 9. Admin Invites Table + manage_admin_role RPC
+CREATE TABLE IF NOT EXISTS public.admin_invites (
+  email TEXT PRIMARY KEY,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.admin_invites ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated read admin_invites" ON public.admin_invites FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY "Owners manage admin_invites" ON public.admin_invites FOR ALL USING (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'owner')
+);
+
+CREATE OR REPLACE FUNCTION public.manage_admin_role(target_email TEXT, make_admin BOOLEAN)
+RETURNS VOID AS $$
+DECLARE
+  clean_email TEXT := lower(trim(target_email));
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'owner') THEN
+    RAISE EXCEPTION 'Only owners can manage admin roles';
+  END IF;
+
+  IF make_admin THEN
+    INSERT INTO public.admin_invites (email) VALUES (clean_email) ON CONFLICT (email) DO NOTHING;
+    UPDATE public.profiles SET role = 'owner' WHERE lower(email) = clean_email;
+  ELSE
+    DELETE FROM public.admin_invites WHERE lower(email) = clean_email;
+    UPDATE public.profiles SET role = 'customer' WHERE lower(email) = clean_email;
+  END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
 -- Enable RLS
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.store_settings ENABLE ROW LEVEL SECURITY;

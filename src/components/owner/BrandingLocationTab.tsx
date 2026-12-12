@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { Save, Printer, Navigation, Upload, QrCode, MessageCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Save, Printer, Navigation, Upload, QrCode, MessageCircle, ShieldPlus, Trash2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { StoreSettings } from '../../types/database';
 import { detectCurrentLocation } from '../../utils/location';
 import { uploadCompressedImage } from '../../utils/imageCompression';
+import { supabase } from '../../lib/supabase';
 
 interface BrandingLocationTabProps {
   storeSettings: StoreSettings;
@@ -21,6 +22,58 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
   const [offerText, setOfferText] = useState(
     'Weekend Dhamaka Offer at A to Z General Store! Get 10% OFF with code WELCOME10. Order now for 15-min delivery in Daltonganj!'
   );
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminList, setAdminList] = useState<string[]>([]);
+  const [adminMsg, setAdminMsg] = useState<string | null>(null);
+  const [adminBusy, setAdminBusy] = useState(false);
+
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase
+      .from('admin_invites')
+      .select('email')
+      .order('created_at', { ascending: true })
+      .then(({ data }) => {
+        if (data) setAdminList(data.map((r) => (r as { email: string }).email));
+      });
+  }, []);
+
+  const handleManageAdmin = async (email: string, makeAdmin: boolean) => {
+    const clean = email.trim().toLowerCase();
+    if (!clean || !clean.includes('@')) {
+      setAdminMsg('Please enter a valid Gmail address.');
+      return;
+    }
+    setAdminBusy(true);
+    setAdminMsg(null);
+    try {
+      if (supabase) {
+        const { error } = await supabase.rpc('manage_admin_role', {
+          target_email: clean,
+          make_admin: makeAdmin,
+        });
+        if (error) throw error;
+      }
+      if (makeAdmin) {
+        setAdminList((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+        setAdminEmail('');
+        setAdminMsg(`Granted Admin Access to ${clean}`);
+      } else {
+        setAdminList((prev) => prev.filter((e) => e !== clean));
+        setAdminMsg(`Revoked Admin Access for ${clean}`);
+      }
+    } catch (err) {
+      setAdminMsg(
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message: unknown }).message)
+          : 'Failed to update admin role.'
+      );
+    } finally {
+      setAdminBusy(false);
+    }
+  };
 
   const uploadBrandingFile = async (
     file: File,
@@ -290,6 +343,63 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
           {saving ? 'Saving Settings...' : savedMsg ? 'Saved Successfully!' : 'Save Store Settings'}
         </button>
       </form>
+
+      {/* Manage Admins by Gmail */}
+      <div className="card-3d rounded-3xl p-4 sm:p-5 space-y-3 no-print">
+        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+          <ShieldPlus className="w-4 h-4 text-red-600" />
+          Manage Admins by Gmail
+        </h3>
+        <p className="text-[11px] text-slate-500">
+          Grant or revoke Shop Owner / Admin access for any co-admin Gmail account.
+        </p>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="email"
+            value={adminEmail}
+            onChange={(e) => setAdminEmail(e.target.value)}
+            placeholder="co-admin@gmail.com"
+            className="flex-1 input-clean rounded-xl px-3.5 py-2.5 text-xs font-medium"
+          />
+          <button
+            type="button"
+            disabled={adminBusy}
+            onClick={() => void handleManageAdmin(adminEmail, true)}
+            className="btn-3d-red rounded-xl px-4 py-2.5 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+          >
+            Grant Admin Access
+          </button>
+        </div>
+
+        {adminMsg && (
+          <p className="text-xs font-bold text-slate-800 bg-yellow-50 border border-yellow-200 px-3 py-2 rounded-xl">
+            {adminMsg}
+          </p>
+        )}
+
+        {adminList.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            {adminList.map((email) => (
+              <div
+                key={email}
+                className="flex items-center justify-between rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs"
+              >
+                <span className="font-bold text-slate-800 truncate">{email}</span>
+                <button
+                  type="button"
+                  disabled={adminBusy}
+                  onClick={() => void handleManageAdmin(email, false)}
+                  className="text-red-600 font-extrabold flex items-center gap-1 cursor-pointer hover:underline"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Revoke
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* 1-Click WhatsApp Offer Broadcast Card */}
       <div className="card-3d rounded-3xl p-4 sm:p-5 space-y-3 no-print">
