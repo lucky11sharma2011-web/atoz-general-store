@@ -638,7 +638,7 @@ export function App() {
   const handleSaveSettings = async (updates: Partial<StoreSettings>) => {
     const merged: StoreSettings = { ...storeSettings, ...updates, id: 1 };
     if (supabase && !isDemoMode) {
-      const fullPayload = {
+      const payload: Record<string, unknown> = {
         id: 1,
         is_open: merged.is_open,
         store_name: merged.store_name,
@@ -661,37 +661,19 @@ export function App() {
         updated_at: new Date().toISOString(),
       };
 
-      const { error } = await supabase
-        .from('store_settings')
-        .upsert(fullPayload, { onConflict: 'id' });
+      // Dynamically strip any column not yet present in live Supabase schema cache
+      for (let attempt = 0; attempt < 15; attempt++) {
+        const { error } = await supabase
+          .from('store_settings')
+          .upsert(payload, { onConflict: 'id' });
+        if (!error) break;
 
-      if (error) {
-        // Fallback if optional columns (shop_upi_qr_url, ticker_notice, etc.) aren't in DB yet
-        if (error.code === 'PGRST204' || error.message.includes('column')) {
-          const corePayload = {
-            id: 1,
-            is_open: merged.is_open,
-            store_name: merged.store_name,
-            logo_url: merged.logo_url,
-            delivery_time: merged.delivery_time,
-            banner_title: merged.banner_title,
-            banner_subtitle: merged.banner_subtitle,
-            banner_image_url: merged.banner_image_url,
-            shop_upi_id: merged.shop_upi_id,
-            min_order_free_delivery: merged.min_order_free_delivery,
-            delivery_fee: merged.delivery_fee,
-            store_lat: merged.store_lat,
-            store_lng: merged.store_lng,
-            delivery_radius_km: merged.delivery_radius_km,
-            allowed_area_name: merged.allowed_area_name,
-          };
-          const { error: coreErr } = await supabase
-            .from('store_settings')
-            .upsert(corePayload, { onConflict: 'id' });
-          if (coreErr) throw new Error(coreErr.message);
-        } else {
-          throw new Error(error.message);
+        const match = error.message.match(/Could not find the '([^']+)' column/);
+        if (match?.[1] && match[1] in payload) {
+          delete payload[match[1]];
+          continue;
         }
+        throw new Error(error.message);
       }
     }
     setStoreSettings(merged);
