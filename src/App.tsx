@@ -67,6 +67,32 @@ function readCachedCart(): CartMap {
   }
 }
 
+/**
+ * Retries a Supabase write operation, automatically stripping any column
+ * that PostgREST reports as missing from the live schema cache (PGRST204).
+ */
+async function runSchemaResilientWrite<T = unknown>(
+  payload: Record<string, unknown>,
+  exec: (cleanPayload: Record<string, unknown>) => PromiseLike<{
+    data: T | null;
+    error: { message: string } | null;
+  }>
+): Promise<T | null> {
+  const working = { ...payload };
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const { data, error } = await exec(working);
+    if (!error) return data;
+
+    const match = error.message.match(/Could not find the '([^']+)' column/);
+    if (match?.[1] && match[1] in working) {
+      delete working[match[1]];
+      continue;
+    }
+    throw new Error(error.message);
+  }
+  throw new Error('Failed after stripping missing schema columns.');
+}
+
 export function App() {
   const cachedProfile = readCachedProfile();
   const [loading, setLoading] = useState(isSupabaseConfigured && !cachedProfile);
@@ -609,21 +635,19 @@ export function App() {
     let createdOrderId = `ord-${Date.now()}`;
 
     if (supabase && !isDemoMode) {
-      const { data, error } = await supabase
-        .from('orders')
-        .insert(newOrderPayload)
-        .select('id')
-        .single();
-      if (error) throw new Error(error.message);
-      if (data?.id) createdOrderId = data.id as string;
-    } else {
-      const demoOrder: Order = {
-        ...newOrderPayload,
-        id: createdOrderId,
-        created_at: new Date().toISOString(),
-      };
-      setOrders((prev) => [demoOrder, ...prev]);
+      const client = supabase;
+      const inserted = await runSchemaResilientWrite<{ id: string }>(
+        newOrderPayload as unknown as Record<string, unknown>,
+        (clean) => client.from('orders').insert(clean).select('id').single()
+      );
+      if (inserted?.id) createdOrderId = inserted.id;
     }
+    const localOrder: Order = {
+      ...newOrderPayload,
+      id: createdOrderId,
+      created_at: new Date().toISOString(),
+    };
+    setOrders((prev) => [localOrder, ...prev.filter((o) => o.id !== createdOrderId)]);
 
     void triggerSendPush({
       type: 'NEW_ORDER',
@@ -638,6 +662,7 @@ export function App() {
   const handleSaveSettings = async (updates: Partial<StoreSettings>) => {
     const merged: StoreSettings = { ...storeSettings, ...updates, id: 1 };
     if (supabase && !isDemoMode) {
+      const client = supabase;
       const payload: Record<string, unknown> = {
         id: 1,
         is_open: merged.is_open,
@@ -661,20 +686,9 @@ export function App() {
         updated_at: new Date().toISOString(),
       };
 
-      // Dynamically strip any column not yet present in live Supabase schema cache
-      for (let attempt = 0; attempt < 15; attempt++) {
-        const { error } = await supabase
-          .from('store_settings')
-          .upsert(payload, { onConflict: 'id' });
-        if (!error) break;
-
-        const match = error.message.match(/Could not find the '([^']+)' column/);
-        if (match?.[1] && match[1] in payload) {
-          delete payload[match[1]];
-          continue;
-        }
-        throw new Error(error.message);
-      }
+      await runSchemaResilientWrite(payload, (clean) =>
+        client.from('store_settings').upsert(clean, { onConflict: 'id' })
+      );
     }
     setStoreSettings(merged);
   };
@@ -682,11 +696,11 @@ export function App() {
   const handleUpdateOrder = async (orderId: string, updates: Partial<Order>) => {
     const existingOrder = orders.find((o) => o.id === orderId);
     if (supabase && !isDemoMode) {
-      const { error } = await supabase
-        .from('orders')
-        .update({ ...updates, updated_at: new Date().toISOString() })
-        .eq('id', orderId);
-      if (error) throw error;
+      const client = supabase;
+      await runSchemaResilientWrite(
+        { ...updates, updated_at: new Date().toISOString() },
+        (clean) => client.from('orders').update(clean).eq('id', orderId)
+      );
     }
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, ...updates } : o))
@@ -733,8 +747,11 @@ export function App() {
 
   const handleAddProduct = async (product: Omit<Product, 'id'>) => {
     if (supabase && !isDemoMode) {
-      const { error } = await supabase.from('products').insert(product);
-      if (error) throw error;
+      const client = supabase;
+      await runSchemaResilientWrite(
+        product as unknown as Record<string, unknown>,
+        (clean) => client.from('products').insert(clean)
+      );
     } else {
       setProducts((prev) => [{ ...product, id: `prod-${Date.now()}` }, ...prev]);
     }
@@ -755,11 +772,11 @@ export function App() {
 
   const handleUpdateProduct = async (id: string, updates: Partial<Product>) => {
     if (supabase && !isDemoMode) {
-      const { error } = await supabase
-        .from('products')
-        .update({ ...updates, updated_at: new Date().toISOString() })
-        .eq('id', id);
-      if (error) throw error;
+      const client = supabase;
+      await runSchemaResilientWrite(
+        { ...updates, updated_at: new Date().toISOString() },
+        (clean) => client.from('products').update(clean).eq('id', id)
+      );
     }
     setProducts((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...updates } : p))
