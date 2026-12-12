@@ -86,6 +86,7 @@ export interface Product {
   mrp: number;
   cost_price?: number;
   image_url: string;
+  image_url_2?: string | null;
   in_stock: boolean;
   stock_qty: number;
   description?: string;

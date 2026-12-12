@@ -33,6 +33,7 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { CustomerStorefront } from './components/customer/CustomerStorefront';
 import { ProductDetailPage } from './components/customer/ProductDetailPage';
 import { CustomerOrdersPage } from './components/customer/CustomerOrdersPage';
+import { OrderSuccessPage } from './components/customer/OrderSuccessPage';
 import { OwnerAdminPanel } from './components/owner/OwnerAdminPanel';
 import { DeliveryRiderView } from './components/delivery/DeliveryRiderView';
 import { detectCurrentLocation } from './utils/location';
@@ -242,7 +243,7 @@ export function App() {
           client
             .from('products')
             .select(
-              'id,category,name,unit,price,mrp,cost_price,image_url,in_stock,stock_qty,description,highlights,keywords,variants,is_flash_deal,flash_deal_ends_at,is_ration_combo,bulk_min_qty,bulk_price,expiry_date,barcode,is_loose,price_per_unit,weight_rate_unit'
+              'id,category,name,unit,price,mrp,cost_price,image_url,image_url_2,in_stock,stock_qty,description,highlights,keywords,variants,is_flash_deal,flash_deal_ends_at,is_ration_combo,bulk_min_qty,bulk_price,expiry_date,barcode,is_loose,price_per_unit,weight_rate_unit'
             )
             .order('created_at', { ascending: false }),
           client
@@ -414,7 +415,7 @@ export function App() {
     lng?: number,
     mapsUrl?: string
   ) => {
-    if (!profile) return;
+    if (!profile) throw new Error('Please sign in before placing an order.');
     const nextLat = lat ?? profile.lat ?? null;
     const nextLng = lng ?? profile.lng ?? null;
 
@@ -455,7 +456,7 @@ export function App() {
   };
 
   const handleDetectLocation = async () => {
-    if (!profile) return;
+    if (!profile) throw new Error('Please sign in before placing an order.');
     const loc = await detectCurrentLocation();
     if (supabase && !isDemoMode) {
       await supabase.from('profiles').upsert(
@@ -482,7 +483,7 @@ export function App() {
   };
 
   const handleSelectSavedAddress = (addr: SavedAddress) => {
-    if (!profile) return;
+    if (!profile) throw new Error('Please sign in before placing an order.');
     setProfile({
       ...profile,
       address: addr.address,
@@ -493,7 +494,7 @@ export function App() {
   };
 
   const handleSubmitProductRequest = async (query: string) => {
-    if (!profile) return;
+    if (!profile) throw new Error('Please sign in before placing an order.');
     if (supabase && !isDemoMode) {
       await supabase.from('product_requests').insert({
         customer_id: profile.id,
@@ -520,7 +521,7 @@ export function App() {
       emptyJarReturn: boolean;
     }
   ) => {
-    if (!profile) return;
+    if (!profile) throw new Error('Please sign in before placing an order.');
     if (profile.is_blocked) {
       throw new Error('Your account is currently restricted. Please contact the store.');
     }
@@ -594,6 +595,7 @@ export function App() {
       totalAmount: newOrderPayload.total_amount,
     });
     setCart({});
+    return createdOrderId;
   };
 
   const handleSaveSettings = async (updates: Partial<StoreSettings>) => {
@@ -860,6 +862,11 @@ export function App() {
               />
             )
           }
+        />
+
+        <Route
+          path="/order-success/:id"
+          element={<OrderSuccessPage orders={orders} />}
         />
 
         <Route

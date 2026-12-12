@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS public.products (
   mrp NUMERIC(10, 2) NOT NULL CHECK (mrp >= 0),
   cost_price NUMERIC(10, 2) DEFAULT 0,
   image_url TEXT NOT NULL,
+  image_url_2 TEXT,
   in_stock BOOLEAN NOT NULL DEFAULT TRUE,
   stock_qty INTEGER NOT NULL DEFAULT 25,
   description TEXT DEFAULT '',

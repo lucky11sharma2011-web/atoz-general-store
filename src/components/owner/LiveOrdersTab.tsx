@@ -49,6 +49,27 @@ export const LiveOrdersTab: React.FC<LiveOrdersTabProps> = ({
   const [dispatchOrder, setDispatchOrder] = useState<Order | null>(null);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [otpErrors, setOtpErrors] = useState<Record<string, string>>({});
+  const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(null);
+
+  const showToast = (text: string, isError = false) => {
+    setToast({ text, isError });
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const runOrderAction = async (fn: () => Promise<void>, successMsg: string) => {
+    try {
+      await fn();
+      showToast(successMsg);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message: unknown }).message)
+          : 'Action failed. Please try again.';
+      showToast(msg, true);
+    }
+  };
 
   const todayStr = new Date().toDateString();
   const todayOrders = orders.filter(
@@ -108,10 +129,21 @@ export const LiveOrdersTab: React.FC<LiveOrdersTabProps> = ({
         return;
       }
       setOtpErrors((prev) => ({ ...prev, [order.id]: '' }));
-      await onUpdateOrder(order.id, { status: 'Delivered', otp_verified: true });
+      await runOrderAction(
+        () => onUpdateOrder(order.id, { status: 'Delivered', otp_verified: true }),
+        'OTP verified & order marked Delivered!'
+      );
     } else {
-      await onUpdateOrder(order.id, { status: 'Delivered' });
+      await runOrderAction(
+        () => onUpdateOrder(order.id, { status: 'Delivered' }),
+        'Order marked Delivered!'
+      );
     }
+  };
+
+  const handleDeleteClick = async (orderId: string) => {
+    if (!window.confirm('Delete this order permanently?')) return;
+    await runOrderAction(() => onDeleteOrder(orderId), 'Order deleted successfully.');
   };
 
   const handleExportCsv = () => {
@@ -192,6 +224,18 @@ export const LiveOrdersTab: React.FC<LiveOrdersTabProps> = ({
           Export Monthly Sales CSV
         </button>
       </div>
+
+      {toast && (
+        <div
+          className={`no-print rounded-2xl px-4 py-2.5 text-xs font-extrabold border ${
+            toast.isError
+              ? 'bg-red-50 border-red-300 text-red-700'
+              : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+          }`}
+        >
+          {toast.text}
+        </div>
+      )}
 
       {/* Orders List */}
       {orders.length === 0 ? (
@@ -307,14 +351,16 @@ export const LiveOrdersTab: React.FC<LiveOrdersTabProps> = ({
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={async () => {
-                            await deletePaymentProof(order.payment_screenshot_url);
-                            await onUpdateOrder(order.id, {
-                              payment_status: 'Verified',
-                              payment_screenshot_url: null,
-                              status: 'Packing',
-                            });
-                          }}
+                          onClick={() =>
+                            void runOrderAction(async () => {
+                              await deletePaymentProof(order.payment_screenshot_url);
+                              await onUpdateOrder(order.id, {
+                                payment_status: 'Verified',
+                                payment_screenshot_url: null,
+                                status: 'Packing',
+                              });
+                            }, 'Payment verified & order moved to Packing!')
+                          }
                           className="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
                         >
                           <ShieldCheck className="w-3.5 h-3.5" />
@@ -322,13 +368,15 @@ export const LiveOrdersTab: React.FC<LiveOrdersTabProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={async () => {
-                            await deletePaymentProof(order.payment_screenshot_url);
-                            await onUpdateOrder(order.id, {
-                              payment_status: 'Rejected',
-                              payment_screenshot_url: null,
-                            });
-                          }}
+                          onClick={() =>
+                            void runOrderAction(async () => {
+                              await deletePaymentProof(order.payment_screenshot_url);
+                              await onUpdateOrder(order.id, {
+                                payment_status: 'Rejected',
+                                payment_screenshot_url: null,
+                              });
+                            }, 'Payment marked as Rejected.')
+                          }
                           className="px-2.5 py-1.5 rounded-xl bg-red-100 text-red-700 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
                         >
                           <XCircle className="w-3.5 h-3.5" />
@@ -457,7 +505,10 @@ export const LiveOrdersTab: React.FC<LiveOrdersTabProps> = ({
                     <button
                       type="button"
                       onClick={() =>
-                        void onUpdateOrder(order.id, { status: 'Packing' })
+                        void runOrderAction(
+                          () => onUpdateOrder(order.id, { status: 'Packing' }),
+                          'Order accepted & packing!'
+                        )
                       }
                       className="flex-1 min-w-[140px] btn-3d-red rounded-2xl py-2.5 px-3 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
@@ -481,9 +532,13 @@ export const LiveOrdersTab: React.FC<LiveOrdersTabProps> = ({
                     <button
                       type="button"
                       onClick={() =>
-                        void onUpdateOrder(order.id, {
-                          status: 'Out for Delivery',
-                        })
+                        void runOrderAction(
+                          () =>
+                            onUpdateOrder(order.id, {
+                              status: 'Out for Delivery',
+                            }),
+                          'Order marked Out for Delivery!'
+                        )
                       }
                       className="btn-3d-red rounded-2xl py-2.5 px-3 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                     >
@@ -511,7 +566,11 @@ export const LiveOrdersTab: React.FC<LiveOrdersTabProps> = ({
                       <button
                         type="button"
                         onClick={() =>
-                          void onUpdateOrder(order.id, { rider_cash_settled: true })
+                          void runOrderAction(
+                            () =>
+                              onUpdateOrder(order.id, { rider_cash_settled: true }),
+                            'Rider COD cash marked as settled!'
+                          )
                         }
                         className="btn-3d-yellow rounded-xl px-3 py-2 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
                       >
@@ -540,7 +599,8 @@ export const LiveOrdersTab: React.FC<LiveOrdersTabProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => void onDeleteOrder(order.id)}
+                    onClick={() => void handleDeleteClick(order.id)}
+                    title="Delete Order"
                     className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />

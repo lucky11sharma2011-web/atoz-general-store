@@ -4,17 +4,18 @@ import {
   Search,
   Trash2,
   Upload,
-  Check,
   Pencil,
   X,
   ScanBarcode,
   Layers,
   AlertTriangle,
   CalendarClock,
+  Copy,
 } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
 import type { Category, Product } from '../../types/database';
 import { uploadCompressedImage } from '../../utils/imageCompression';
+import { EditProductModal } from './EditProductModal';
 
 interface InventoryManagerTabProps {
   products: Product[];
@@ -53,14 +54,13 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
   const [pricePerUnit, setPricePerUnit] = useState('');
   const [weightRateUnit, setWeightRateUnit] = useState<'kg' | '100g'>('kg');
   const [imageUrl, setImageUrl] = useState('');
+  const [imageUrl2, setImageUrl2] = useState('');
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editPrice, setEditPrice] = useState('');
-  const [editStock, setEditStock] = useState('');
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState(
@@ -107,7 +107,10 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
     };
   }, [scannerOpen, products, onUpdateProduct]);
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    slot: 1 | 2
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -115,7 +118,8 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
     setFormError(null);
     try {
       const url = await uploadCompressedImage('product-images', 'products', file);
-      setImageUrl(url);
+      if (slot === 1) setImageUrl(url);
+      else setImageUrl2(url);
     } catch (err) {
       setFormError(
         err instanceof Error ? err.message : 'Upload failed. Paste an image URL instead.'
@@ -177,6 +181,7 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
         image_url:
           imageUrl.trim() ||
           'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=500&q=80',
+        image_url_2: imageUrl2.trim() || null,
       });
       setName('');
       setUnit('');
@@ -196,6 +201,7 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
       setIsLoose(false);
       setPricePerUnit('');
       setImageUrl('');
+      setImageUrl2('');
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Failed to add product.');
     } finally {
@@ -498,16 +504,26 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
             type="url"
             value={imageUrl}
             onChange={(e) => setImageUrl(e.target.value)}
-            placeholder="Image URL (or upload file)"
+            placeholder="Primary Image URL (or upload max 2 WebP photos)"
             className="flex-1 input-clean rounded-xl px-3.5 py-2.5 text-xs"
           />
-          <label className="btn-3d-white rounded-xl px-3.5 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
+          <label className="btn-3d-white rounded-xl px-3 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
             <Upload className="w-3.5 h-3.5 text-red-600" />
-            <span>{uploading ? 'Uploading...' : 'Upload Photo'}</span>
+            <span>{uploading ? '...' : imageUrl ? 'Photo 1 ✓' : 'Photo 1'}</span>
             <input
               type="file"
               accept="image/*"
-              onChange={handleFileUpload}
+              onChange={(e) => void handleFileUpload(e, 1)}
+              className="hidden"
+            />
+          </label>
+          <label className="btn-3d-white rounded-xl px-3 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
+            <Upload className="w-3.5 h-3.5 text-red-600" />
+            <span>{uploading ? '...' : imageUrl2 ? 'Photo 2 ✓' : 'Photo 2'}</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => void handleFileUpload(e, 2)}
               className="hidden"
             />
           </label>
@@ -573,7 +589,6 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
 
         <div className="space-y-2.5">
           {filteredProducts.map((product) => {
-            const isEditing = editingId === product.id;
             const lowStock = product.in_stock && product.stock_qty < 3;
             const expiringSoon = isExpiringSoon(product.expiry_date);
 
@@ -611,72 +626,41 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
                     {product.cost_price ? ` • Cost: ₹${product.cost_price}` : ''}
                   </p>
 
-                  {isEditing ? (
-                    <div className="flex items-center gap-1.5 mt-1.5">
-                      <input
-                        type="number"
-                        value={editPrice}
-                        onChange={(e) => setEditPrice(e.target.value)}
-                        className="w-16 input-clean rounded-lg px-2 py-1 text-[11px]"
-                        placeholder="Price"
-                      />
-                      <input
-                        type="number"
-                        value={editStock}
-                        onChange={(e) => setEditStock(e.target.value)}
-                        className="w-16 input-clean rounded-lg px-2 py-1 text-[11px]"
-                        placeholder="Qty"
-                      />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const p = Number(editPrice);
-                          const q = Math.max(0, Number(editStock));
-                          if (!Number.isNaN(p) && p > 0) {
-                            await onUpdateProduct(product.id, {
-                              price: p,
-                              stock_qty: q,
-                              in_stock: q > 0,
-                            });
-                          }
-                          setEditingId(null);
-                        }}
-                        className="p-1 rounded-lg bg-emerald-100 text-emerald-700 cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingId(null)}
-                        className="p-1 rounded-lg bg-slate-100 text-slate-600 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-xs font-black text-red-600">
-                        ₹{product.price}
-                      </span>
-                      <span className="text-[11px] text-slate-400 line-through">
-                        ₹{product.mrp}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingId(product.id);
-                          setEditPrice(String(product.price));
-                          setEditStock(String(product.stock_qty));
-                        }}
-                        className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className="text-xs font-black text-red-600">
+                      ₹{product.price}
+                    </span>
+                    <span className="text-[11px] text-slate-400 line-through">
+                      ₹{product.mrp}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setEditingProduct(product)}
+                    title="Edit Product"
+                    className="p-2 rounded-xl bg-yellow-100 hover:bg-yellow-200 text-slate-900 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const { id: _, created_at: __, updated_at: ___, ...rest } = product;
+                      void onAddProduct({
+                        ...rest,
+                        name: `${product.name} (Copy)`,
+                      });
+                    }}
+                    title="1-Click Duplicate Product"
+                    className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+
                   <button
                     type="button"
                     onClick={() =>
@@ -696,6 +680,7 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
                   <button
                     type="button"
                     onClick={() => void onDeleteProduct(product.id)}
+                    title="Delete Product"
                     className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -706,6 +691,15 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
           })}
         </div>
       </div>
+
+      {editingProduct && (
+        <EditProductModal
+          product={editingProduct}
+          categories={categories}
+          onClose={() => setEditingProduct(null)}
+          onSave={onUpdateProduct}
+        />
+      )}
     </div>
   );
 };

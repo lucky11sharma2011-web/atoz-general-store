@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   MapPin,
   Search,
@@ -20,6 +20,7 @@ import {
   Send,
   Share2,
   Receipt,
+  X,
 } from 'lucide-react';
 import type {
   CartMap,
@@ -75,7 +76,7 @@ interface CustomerStorefrontProps {
       deliverySlot: DeliverySlot;
       emptyJarReturn: boolean;
     }
-  ) => Promise<void>;
+  ) => Promise<string>;
   checkoutOpen: boolean;
   setCheckoutOpen: (open: boolean) => void;
 }
@@ -129,9 +130,11 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
   setCheckoutOpen,
 }) => {
   const [lang, setLang] = useState<Language>('en');
+  const navigate = useNavigate();
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const [detectingGps, setDetectingGps] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [countdownText, setCountdownText] = useState('02h : 15m : 00s');
@@ -194,28 +197,42 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
   };
 
   const handleVoiceSearch = () => {
+    setVoiceError(null);
     const SpeechRec =
       (window as unknown as { SpeechRecognition?: new () => unknown }).SpeechRecognition ||
       (window as unknown as { webkitSpeechRecognition?: new () => unknown })
         .webkitSpeechRecognition;
-    if (!SpeechRec) return;
+    if (!SpeechRec) {
+      setVoiceError('Voice search is not supported in this browser. Please type to search.');
+      setTimeout(() => setVoiceError(null), 4000);
+      return;
+    }
 
-    const recognition = new SpeechRec() as {
-      lang: string;
-      onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-      onerror: () => void;
-      onend: () => void;
-      start: () => void;
-    };
-    recognition.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
-    setListening(true);
-    recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript || '';
-      setSearchQuery(transcript);
-    };
-    recognition.onerror = () => setListening(false);
-    recognition.onend = () => setListening(false);
-    recognition.start();
+    try {
+      const recognition = new SpeechRec() as {
+        lang: string;
+        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+      };
+      recognition.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
+      setListening(true);
+      recognition.onresult = (event) => {
+        const transcript = event.results[0]?.[0]?.transcript || '';
+        setSearchQuery(transcript);
+      };
+      recognition.onerror = () => {
+        setListening(false);
+        setVoiceError('Microphone access denied or unavailable.');
+        setTimeout(() => setVoiceError(null), 3500);
+      };
+      recognition.onend = () => setListening(false);
+      recognition.start();
+    } catch {
+      setListening(false);
+      setVoiceError('Could not start voice search.');
+    }
   };
 
   const activeOrder = useMemo(
@@ -246,6 +263,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
         p.name.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
         p.unit.toLowerCase().includes(q) ||
+        (p.description?.toLowerCase().includes(q) ?? false) ||
         matchesKeywords;
       return matchesCat && matchesQuery;
     });
@@ -359,17 +377,27 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
             </div>
           </div>
 
-          {/* Rounded Live Search Bar + Voice Search Mic */}
+          {/* Rounded Live Search Bar + Clear X + Voice Search Mic */}
           <div className="relative flex items-center gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                type="search"
+                type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t.searchPlaceholder}
-                className="w-full input-clean rounded-2xl pl-10 pr-4 py-2.5 text-sm font-medium"
+                className="w-full input-clean rounded-2xl pl-10 pr-9 py-2.5 text-sm font-medium"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
             <button
               type="button"
@@ -382,6 +410,9 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
               <Mic className="w-4 h-4" />
             </button>
           </div>
+          {voiceError && (
+            <p className="text-[11px] font-bold text-red-600">{voiceError}</p>
+          )}
         </div>
       </header>
 
@@ -537,6 +568,24 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
             )}
           </div>
 
+          <div className="flex gap-2 overflow-x-auto no-scrollbar scroll-smooth pb-1">
+            {['All', ...categories.map((c) => c.name)].map((catName) => {
+              const active = selectedCategory === catName;
+              return (
+                <button
+                  key={catName}
+                  type="button"
+                  onClick={() => setSelectedCategory(catName)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap cursor-pointer ${
+                    active ? 'btn-3d-red' : 'btn-3d-white'
+                  }`}
+                >
+                  {catName}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
             {categories.map((cat) => {
               const active = selectedCategory === cat.name;
@@ -679,7 +728,10 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
         onAdd={onAdd}
         onRemove={onRemove}
         onPlaceOrder={async (payload) => {
-          await onPlaceOrder(cartItems, payload);
+          const orderId = await onPlaceOrder(cartItems, payload);
+          if (orderId) {
+            navigate(`/order-success/${orderId}`);
+          }
         }}
       />
     </div>

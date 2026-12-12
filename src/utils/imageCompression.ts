@@ -42,7 +42,7 @@ function canvasToBlob(
 export async function compressImageToWebP(
   file: File,
   maxWidth = 800,
-  initialQuality = 0.78
+  initialQuality = 0.75
 ): Promise<File> {
   const img = await loadImageElement(file);
   const scale = img.width > maxWidth ? maxWidth / img.width : 1;
@@ -78,7 +78,7 @@ export async function uploadCompressedImage(
   folder: string,
   file: File
 ): Promise<string> {
-  const compressed = await compressImageToWebP(file, 800, 0.78);
+  const compressed = await compressImageToWebP(file, 800, 0.75);
 
   if (!supabase) {
     return new Promise((resolve, reject) => {

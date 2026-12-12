@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Receipt,
   BellRing,
+  MessageCircle,
 } from 'lucide-react';
 import type { Order, OrderStatus, Profile, StoreSettings } from '../../types/database';
 import { subscribeToWebPush } from '../../utils/pushSubscription';
@@ -234,13 +235,28 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
               <span>{selectedOrder.delivery_address}</span>
             </div>
 
-            <a
-              href={`tel:${storePhone}`}
-              className="w-full btn-3d-yellow rounded-2xl py-3 text-xs font-extrabold flex items-center justify-center gap-2 mt-2"
-            >
-              <Phone className="w-4 h-4 text-red-600" />
-              Call Store / Rider Support
-            </a>
+            <div className="grid grid-cols-2 gap-2.5 mt-2">
+              <a
+                href={`tel:${storePhone}`}
+                className="btn-3d-yellow rounded-2xl py-3 text-xs font-extrabold flex items-center justify-center gap-1.5"
+              >
+                <Phone className="w-4 h-4 text-red-600" />
+                Call Store
+              </a>
+              <a
+                href={`https://wa.me/91${storePhone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
+                  `Hi ${storeSettings.store_name}, I need help with Order #${selectedOrder.id
+                    .slice(-6)
+                    .toUpperCase()}`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-3d-white rounded-2xl py-3 text-xs font-extrabold text-emerald-700 flex items-center justify-center gap-1.5"
+              >
+                <MessageCircle className="w-4 h-4" />
+                WhatsApp Support
+              </a>
+            </div>
           </div>
         </main>
       </div>

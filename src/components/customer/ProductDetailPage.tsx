@@ -40,6 +40,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
   const [selectedGrams, setSelectedGrams] = useState(500);
+  const [activeImgIdx, setActiveImgIdx] = useState(0);
   const [zoomed, setZoomed] = useState(false);
 
   if (!product) {
@@ -142,7 +143,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
           <div className="w-full max-h-80 aspect-square mx-auto flex items-center justify-center overflow-hidden rounded-2xl bg-slate-50">
             <img
-              src={product.image_url}
+              src={
+                activeImgIdx === 1 && product.image_url_2
+                  ? product.image_url_2
+                  : product.image_url
+              }
               alt={product.name}
               onClick={() => setZoomed((z) => !z)}
               className={`w-full h-full object-contain transition-transform duration-300 cursor-zoom-in ${
@@ -150,6 +155,23 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               }`}
             />
           </div>
+
+          {product.image_url_2 && (
+            <div className="flex justify-center gap-2 mt-3">
+              {[product.image_url, product.image_url_2].map((url, idx) => (
+                <button
+                  key={url}
+                  type="button"
+                  onClick={() => setActiveImgIdx(idx)}
+                  className={`w-12 h-12 rounded-xl overflow-hidden border-2 cursor-pointer ${
+                    activeImgIdx === idx ? 'border-red-600' : 'border-slate-200'
+                  }`}
+                >
+                  <img src={url} alt="" className="w-full h-full object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="card-3d rounded-3xl p-5 space-y-4">
