@@ -15,7 +15,7 @@ export function calculateDistanceKm(
   lng2: number
 ): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371; // Earth radius in km
+  const R = 6371;
   const dLat = toRad(lat2 - lat1);
   const dLng = toRad(lng2 - lng1);
   const a =
@@ -28,30 +28,12 @@ export function calculateDistanceKm(
   return R * c;
 }
 
-/**
- * Detects user's current GPS coordinates and reverse-geocodes into a street address.
- * Uses Google Maps Geocoding API if VITE_GOOGLE_MAPS_API_KEY is set,
- * otherwise falls back to free OpenStreetMap Nominatim.
- */
-export async function detectCurrentLocation(): Promise<DetectedLocation> {
-  if (!navigator.geolocation) {
-    throw new Error('Geolocation is not supported by your browser.');
-  }
-
-  const coords = await new Promise<GeolocationCoordinates>((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => resolve(pos.coords),
-      (err) => reject(new Error(err.message || 'Location permission denied.')),
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
-  });
-
-  const lat = Number(coords.latitude.toFixed(6));
-  const lng = Number(coords.longitude.toFixed(6));
-  const mapsUrl = `https://www.google.com/maps?q=${lat},${lng}`;
-
+export async function reverseGeocodeCoords(
+  lat: number,
+  lng: number
+): Promise<string> {
   const gmapsKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
-  let address = `${lat}, ${lng}`;
+  let address = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 
   try {
     if (gmapsKey && !gmapsKey.includes('optional')) {
@@ -62,12 +44,10 @@ export async function detectCurrentLocation(): Promise<DetectedLocation> {
         results?: Array<{ formatted_address?: string }>;
       };
       if (data.results?.[0]?.formatted_address) {
-        address = data.results[0].formatted_address;
-        return { lat, lng, address, mapsUrl };
+        return data.results[0].formatted_address;
       }
     }
 
-    // Free OpenStreetMap Nominatim fallback
     const osmRes = await fetch(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
       { headers: { Accept: 'application/json' } }
@@ -77,8 +57,53 @@ export async function detectCurrentLocation(): Promise<DetectedLocation> {
       address = osmData.display_name;
     }
   } catch {
-    // Keep lat/lng fallback string if reverse geocoding fails
+    // Keep coordinate fallback string
   }
+
+  return address;
+}
+
+function getPositionPromise(
+  options: PositionOptions
+): Promise<GeolocationCoordinates> {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve(pos.coords),
+      (err) => reject(new Error(err.message || 'Location permission denied.')),
+      options
+    );
+  });
+}
+
+/**
+ * Fast two-stage mobile-friendly geolocation:
+ * 1. Instant cell/Wi-Fi fix ({ enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 })
+ * 2. Fallback/refinement with high accuracy ({ enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 })
+ */
+export async function detectCurrentLocation(): Promise<DetectedLocation> {
+  if (!navigator.geolocation) {
+    throw new Error('Geolocation is not supported by your browser.');
+  }
+
+  let coords: GeolocationCoordinates;
+  try {
+    coords = await getPositionPromise({
+      enableHighAccuracy: false,
+      timeout: 6000,
+      maximumAge: 60000,
+    });
+  } catch {
+    coords = await getPositionPromise({
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 10000,
+    });
+  }
+
+  const lat = Number(coords.latitude.toFixed(6));
+  const lng = Number(coords.longitude.toFixed(6));
+  const mapsUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+  const address = await reverseGeocodeCoords(lat, lng);
 
   return { lat, lng, address, mapsUrl };
 }

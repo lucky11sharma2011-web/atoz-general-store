@@ -21,6 +21,8 @@ import {
   Share2,
   Receipt,
   X,
+  ArrowRight,
+  User,
 } from 'lucide-react';
 import type {
   CartMap,
@@ -136,6 +138,8 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [detectingGps, setDetectingGps] = useState(false);
+  const searchInputRef = React.useRef<HTMLInputElement | null>(null);
+  const catalogRef = React.useRef<HTMLElement | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [countdownText, setCountdownText] = useState('02h : 15m : 00s');
   const [requestSent, setRequestSent] = useState(false);
@@ -211,16 +215,21 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
     try {
       const recognition = new SpeechRec() as {
         lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
         onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
         onerror: () => void;
         onend: () => void;
         start: () => void;
       };
       recognition.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
       setListening(true);
       recognition.onresult = (event) => {
         const transcript = event.results[0]?.[0]?.transcript || '';
         setSearchQuery(transcript);
+        catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
       recognition.onerror = () => {
         setListening(false);
@@ -254,8 +263,9 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
+      // Never hide search results behind a category tab when user is searching
       const matchesCat =
-        selectedCategory === 'All' || p.category === selectedCategory;
+        q !== '' || selectedCategory === 'All' || p.category === selectedCategory;
       const matchesKeywords =
         p.keywords?.some((kw) => kw.toLowerCase().includes(q)) || false;
       const matchesQuery =
@@ -366,6 +376,22 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
                 <span className="hidden sm:inline">My Orders</span>
               </Link>
 
+              <Link
+                to="/profile"
+                className="btn-3d-white rounded-xl p-1.5 flex items-center"
+                title="My Profile & Saved Addresses"
+              >
+                {profile.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt={profile.full_name || 'Profile'}
+                    className="w-6 h-6 rounded-full object-cover"
+                  />
+                ) : (
+                  <User className="w-4 h-4 text-red-600" />
+                )}
+              </Link>
+
               <button
                 type="button"
                 onClick={onSignOut}
@@ -377,12 +403,21 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
             </div>
           </div>
 
-          {/* Rounded Live Search Bar + Clear X + Voice Search Mic */}
-          <div className="relative flex items-center gap-2">
+          {/* Rounded Live Search Bar + Clear X + Mic + Right-Arrow Search Button (→) */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              searchInputRef.current?.blur();
+              catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="relative flex items-center gap-2"
+          >
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                ref={searchInputRef}
                 type="text"
+                enterKeyHint="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t.searchPlaceholder}
@@ -403,13 +438,26 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
               type="button"
               onClick={handleVoiceSearch}
               title="Voice Search"
-              className={`p-2.5 rounded-2xl cursor-pointer ${
+              className={`p-2.5 rounded-full cursor-pointer ${
                 listening ? 'btn-3d-red animate-pulse' : 'btn-3d-yellow'
               }`}
             >
               <Mic className="w-4 h-4" />
             </button>
-          </div>
+            <button
+              type="submit"
+              aria-label="Search products"
+              className="p-2.5 rounded-full btn-3d-red cursor-pointer"
+            >
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </form>
+          {listening && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-600 text-white text-[11px] font-extrabold animate-pulse">
+              <Mic className="w-3 h-3" />
+              Listening... Speak product name
+            </div>
+          )}
           {voiceError && (
             <p className="text-[11px] font-bold text-red-600">{voiceError}</p>
           )}
@@ -615,7 +663,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
         </section>
 
         {/* Product Catalog Grid + "Request This Item" when 0 results */}
-        <section className="space-y-3">
+        <section ref={catalogRef} className="space-y-3 scroll-mt-36">
           <h2 className="text-sm font-black text-slate-900">
             {selectedCategory === 'All' ? t.allProducts : selectedCategory} (
             {filteredProducts.length})

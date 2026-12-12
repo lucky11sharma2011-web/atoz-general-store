@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   X,
   MapPin,
@@ -507,6 +508,13 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
                 <Navigation className="w-3 h-3" />
                 Detect GPS
               </button>
+              <Link
+                to="/profile"
+                onClick={onClose}
+                className="text-[11px] font-bold text-slate-600 hover:text-red-600 underline"
+              >
+                Pin on Map / Manage
+              </Link>
             </div>
 
             {savedAddresses.length > 0 && (

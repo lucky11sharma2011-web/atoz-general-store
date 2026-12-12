@@ -34,6 +34,7 @@ import { CustomerStorefront } from './components/customer/CustomerStorefront';
 import { ProductDetailPage } from './components/customer/ProductDetailPage';
 import { CustomerOrdersPage } from './components/customer/CustomerOrdersPage';
 import { OrderSuccessPage } from './components/customer/OrderSuccessPage';
+import { CustomerProfilePage } from './components/customer/CustomerProfilePage';
 import { OwnerAdminPanel } from './components/owner/OwnerAdminPanel';
 import { DeliveryRiderView } from './components/delivery/DeliveryRiderView';
 import { detectCurrentLocation } from './utils/location';
@@ -147,9 +148,15 @@ export function App() {
       const isOwnerFallback =
         HARDCODED_OWNER_EMAILS.includes(userEmail) || Boolean(inviteRow);
 
+      const avatarUrl =
+        (user.user_metadata?.avatar_url as string | undefined) ||
+        (user.user_metadata?.picture as string | undefined) ||
+        null;
+
       if (existingProfile) {
         const freshProfile: Profile = {
           ...(existingProfile as Profile),
+          avatar_url: avatarUrl ?? (existingProfile as Profile).avatar_url ?? null,
           role: isOwnerFallback
             ? 'owner'
             : ((existingProfile as Profile).role || 'customer'),
@@ -168,6 +175,7 @@ export function App() {
             (user.user_metadata?.full_name as string | undefined) ||
             (user.user_metadata?.name as string | undefined) ||
             null,
+          avatar_url: avatarUrl,
           phone: null,
           address: null,
           referral_code: `ATOZ-${user.id.slice(0, 5).toUpperCase()}`,
@@ -483,7 +491,7 @@ export function App() {
   };
 
   const handleSelectSavedAddress = (addr: SavedAddress) => {
-    if (!profile) throw new Error('Please sign in before placing an order.');
+    if (!profile) throw new Error('Please sign in.');
     setProfile({
       ...profile,
       address: addr.address,
@@ -491,6 +499,35 @@ export function App() {
       lng: addr.lng ?? profile.lng,
       maps_url: addr.maps_url ?? profile.maps_url,
     });
+  };
+
+  const handleSaveProfile = async (updates: Partial<Profile>) => {
+    if (!profile) throw new Error('Please sign in.');
+    const nextProfile: Profile = { ...profile, ...updates };
+
+    if (supabase && !isDemoMode) {
+      const { error } = await supabase.from('profiles').upsert(
+        {
+          id: nextProfile.id,
+          email: nextProfile.email,
+          full_name: nextProfile.full_name,
+          phone: nextProfile.phone,
+          address: nextProfile.address,
+          lat: nextProfile.lat ?? null,
+          lng: nextProfile.lng ?? null,
+          role: nextProfile.role,
+        },
+        { onConflict: 'id' }
+      );
+      if (error) throw new Error(error.message);
+    }
+
+    try {
+      localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(nextProfile));
+    } catch {
+      // ignore
+    }
+    setProfile(nextProfile);
   };
 
   const handleSubmitProductRequest = async (query: string) => {
@@ -634,7 +671,10 @@ export function App() {
   const handleDeleteOrder = async (orderId: string) => {
     if (supabase && !isDemoMode) {
       const { error } = await supabase.from('orders').delete().eq('id', orderId);
-      if (error) throw error;
+      if (error) {
+        window.alert(`Failed to delete order: ${error.message}`);
+        throw new Error(error.message);
+      }
     }
     setOrders((prev) => prev.filter((o) => o.id !== orderId));
   };
@@ -867,6 +907,21 @@ export function App() {
         <Route
           path="/order-success/:id"
           element={<OrderSuccessPage orders={orders} />}
+        />
+
+        <Route
+          path="/profile"
+          element={
+            !profile ? (
+              <Navigate to="/" replace />
+            ) : (
+              <CustomerProfilePage
+                profile={profile}
+                storeSettings={storeSettings}
+                onSaveProfile={handleSaveProfile}
+              />
+            )
+          }
         />
 
         <Route
