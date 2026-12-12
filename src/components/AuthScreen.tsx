@@ -27,10 +27,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
     setLoading(true);
     setError(null);
+    const redirectTarget =
+      targetRole === 'owner'
+        ? `${window.location.origin}/admin`
+        : targetRole === 'rider'
+        ? `${window.location.origin}/delivery`
+        : `${window.location.origin}/`;
+
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: window.location.href,
+        redirectTo: redirectTarget,
       },
     });
 
@@ -102,7 +109,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             {loading
               ? 'Connecting to Google...'
               : targetRole === 'owner'
-              ? 'Admin Login — Continue with Google'
+              ? 'Admin Sign In — Continue with Google'
               : 'Continue with Google'}
           </button>
 

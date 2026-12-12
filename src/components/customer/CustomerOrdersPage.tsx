@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -11,8 +11,10 @@ import {
   ShieldCheck,
   ChevronRight,
   Receipt,
+  BellRing,
 } from 'lucide-react';
 import type { Order, OrderStatus, Profile, StoreSettings } from '../../types/database';
+import { subscribeToWebPush } from '../../utils/pushSubscription';
 
 interface CustomerOrdersPageProps {
   profile: Profile;
@@ -34,6 +36,7 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
 }) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [pushMsg, setPushMsg] = useState<string | null>(null);
 
   const myOrders = orders.filter((o) => o.customer_id === profile.id);
   const selectedOrder = id ? myOrders.find((o) => o.id === id) : null;
@@ -75,6 +78,24 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
         </header>
 
         <main className="max-w-2xl mx-auto px-4 pt-5 space-y-4">
+          {/* Lock-screen Notification Prompt */}
+          <div className="rounded-2xl bg-yellow-50 border border-yellow-300 p-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+              <BellRing className="w-4 h-4 text-red-600 shrink-0" />
+              <span>{pushMsg || 'Get live lock-screen alerts when your order is packed & out!'}</span>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await subscribeToWebPush(profile.id, profile.role);
+                setPushMsg(res.message);
+              }}
+              className="btn-3d-yellow rounded-xl px-3 py-1.5 text-[11px] font-extrabold shrink-0 cursor-pointer"
+            >
+              Enable Alerts
+            </button>
+          </div>
+
           {/* Real-time Visual Status Timeline */}
           <div className="card-3d rounded-3xl p-5 space-y-4">
             <div className="flex items-center justify-between">

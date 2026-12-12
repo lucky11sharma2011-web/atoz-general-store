@@ -8,12 +8,21 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       registerType: 'autoUpdate',
-      includeAssets: ['icon-192.svg', 'icon-512.svg', 'admin-icon.svg', 'admin-manifest.webmanifest'],
+      includeAssets: [
+        'icon-192.svg',
+        'icon-512.svg',
+        'admin-icon.svg',
+        'admin-manifest.webmanifest',
+      ],
       manifest: {
         name: 'A to Z General Store',
         short_name: 'A to Z Store',
-        description: 'Superfast 15-minute local grocery & essentials delivery from A to Z General Store',
+        description:
+          'Superfast 15-minute local grocery & essentials delivery from A to Z General Store',
         theme_color: '#F8CB46',
         background_color: '#FFFFFF',
         display: 'standalone',
@@ -35,22 +44,8 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,webmanifest}'],
-        navigateFallback: '/index.html',
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/images\.unsplash\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'product-images-cache',
-              expiration: {
-                maxEntries: 80,
-                maxAgeSeconds: 60 * 60 * 24 * 14,
-              },
-            },
-          },
-        ],
       },
     }),
   ],

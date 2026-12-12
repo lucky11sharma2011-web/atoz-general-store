@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
   MapPin,
@@ -81,6 +81,10 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
   onPlaceOrder,
 }) => {
   const [address, setAddress] = useState(savedAddress);
+
+  useEffect(() => {
+    if (savedAddress) setAddress(savedAddress);
+  }, [savedAddress]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('UPI');
   const [paymentScreenshotUrl, setPaymentScreenshotUrl] = useState<string>('');
   const [uploadingProof, setUploadingProof] = useState(false);

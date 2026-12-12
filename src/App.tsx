@@ -41,6 +41,7 @@ import {
   requestNotificationPermission,
   sendPushNotification,
 } from './utils/notifications';
+import { triggerSendPush } from './utils/pushSubscription';
 
 const PROFILE_CACHE_KEY = 'atoz_cached_profile';
 const CART_CACHE_KEY = 'atoz_cached_cart';
@@ -338,7 +339,7 @@ export function App() {
     setIsDemoMode(false);
     await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.href },
+      options: { redirectTo: `${window.location.origin}/admin` },
     });
   };
 
@@ -408,14 +409,20 @@ export function App() {
       }
     }
 
-    setProfile({
+    const updatedProfile: Profile = {
       ...profile,
       phone,
       address,
       lat: nextLat,
       lng: nextLng,
       maps_url: mapsUrl ?? profile.maps_url ?? null,
-    });
+    };
+    try {
+      localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(updatedProfile));
+    } catch {
+      // ignore storage quota errors
+    }
+    setProfile(updatedProfile);
   };
 
   const handleDetectLocation = async () => {
@@ -532,17 +539,31 @@ export function App() {
       delivery_slot: payload.deliverySlot,
     };
 
+    let createdOrderId = `ord-${Date.now()}`;
+
     if (supabase && !isDemoMode) {
-      const { error } = await supabase.from('orders').insert(newOrderPayload);
+      const { data, error } = await supabase
+        .from('orders')
+        .insert(newOrderPayload)
+        .select('id')
+        .single();
       if (error) throw new Error(error.message);
+      if (data?.id) createdOrderId = data.id as string;
     } else {
       const demoOrder: Order = {
         ...newOrderPayload,
-        id: `ord-${Date.now()}`,
+        id: createdOrderId,
         created_at: new Date().toISOString(),
       };
       setOrders((prev) => [demoOrder, ...prev]);
     }
+
+    void triggerSendPush({
+      type: 'NEW_ORDER',
+      orderId: createdOrderId,
+      customerName: newOrderPayload.customer_name,
+      totalAmount: newOrderPayload.total_amount,
+    });
     setCart({});
   };
 
@@ -558,6 +579,7 @@ export function App() {
   };
 
   const handleUpdateOrder = async (orderId: string, updates: Partial<Order>) => {
+    const existingOrder = orders.find((o) => o.id === orderId);
     if (supabase && !isDemoMode) {
       const { error } = await supabase
         .from('orders')
@@ -568,6 +590,14 @@ export function App() {
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, ...updates } : o))
     );
+    if (updates.status && existingOrder?.customer_id) {
+      void triggerSendPush({
+        type: 'ORDER_STATUS',
+        orderId,
+        customerId: existingOrder.customer_id,
+        status: updates.status,
+      });
+    }
   };
 
   const handleDeleteOrder = async (orderId: string) => {
@@ -806,7 +836,14 @@ export function App() {
         <Route
           path="/admin"
           element={
-            !profile ? (
+            profileLoading && !isDemoMode ? (
+              <div className="min-h-dvh flex flex-col items-center justify-center gap-3">
+                <Loader2 className="w-8 h-8 text-red-600 animate-spin" />
+                <p className="text-xs font-bold text-slate-600">
+                  Verifying Admin Access...
+                </p>
+              </div>
+            ) : !profile ? (
               <AuthScreen
                 title="A to Z Store Admin"
                 subtitle="Sign in with your Shop Owner Google account to manage orders & inventory."
@@ -859,6 +896,7 @@ export function App() {
               </div>
             ) : (
               <OwnerAdminPanel
+                ownerId={profile.id}
                 storeSettings={storeSettings}
                 orders={orders}
                 products={products}

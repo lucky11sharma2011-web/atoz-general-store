@@ -35,8 +35,10 @@ import {
   requestNotificationPermission,
 } from '../../utils/notifications';
 import { deletePaymentProof } from '../../utils/imageCompression';
+import { subscribeToWebPush } from '../../utils/pushSubscription';
 
 interface OwnerAdminPanelProps {
+  ownerId: string;
   storeSettings: StoreSettings;
   orders: Order[];
   products: Product[];
@@ -66,6 +68,7 @@ interface OwnerAdminPanelProps {
 type AdminTab = 'orders' | 'delivery' | 'inventory' | 'categories' | 'branding';
 
 export const OwnerAdminPanel: React.FC<OwnerAdminPanelProps> = ({
+  ownerId,
   storeSettings,
   orders,
   products,
@@ -92,6 +95,7 @@ export const OwnerAdminPanel: React.FC<OwnerAdminPanelProps> = ({
   onBlockCustomer,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('orders');
+  const [pushStatus, setPushStatus] = useState<string | null>(null);
   const { canInstall, triggerInstall } = usePwaInstall();
   const activeOrdersCount = orders.filter((o) => o.status !== 'Delivered').length;
 
@@ -193,7 +197,7 @@ export const OwnerAdminPanel: React.FC<OwnerAdminPanelProps> = ({
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex items-center justify-between">
+          <div className="rounded-2xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-extrabold text-slate-900">
               Shop Status:{' '}
               <span
@@ -205,21 +209,35 @@ export const OwnerAdminPanel: React.FC<OwnerAdminPanelProps> = ({
               </span>
             </p>
 
-            <button
-              type="button"
-              role="switch"
-              aria-checked={storeSettings.is_open}
-              onClick={() => void onToggleStoreOpen(!storeSettings.is_open)}
-              className={`w-14 h-8 rounded-full p-1 transition-colors cursor-pointer ${
-                storeSettings.is_open ? 'bg-emerald-500' : 'bg-red-500'
-              }`}
-            >
-              <div
-                className={`w-6 h-6 rounded-full bg-white shadow-md transition-transform ${
-                  storeSettings.is_open ? 'translate-x-6' : 'translate-x-0'
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await subscribeToWebPush(ownerId, 'owner');
+                  setPushStatus(res.message);
+                }}
+                className="btn-3d-yellow rounded-xl px-3 py-1.5 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
+              >
+                <BellRing className="w-3.5 h-3.5 text-red-600" />
+                {pushStatus ? pushStatus : 'Enable Lock-Screen Order Alerts'}
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={storeSettings.is_open}
+                onClick={() => void onToggleStoreOpen(!storeSettings.is_open)}
+                className={`w-14 h-8 rounded-full p-1 transition-colors cursor-pointer ${
+                  storeSettings.is_open ? 'bg-emerald-500' : 'bg-red-500'
                 }`}
-              />
-            </button>
+              >
+                <div
+                  className={`w-6 h-6 rounded-full bg-white shadow-md transition-transform ${
+                    storeSettings.is_open ? 'translate-x-6' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-5 gap-1.5">
