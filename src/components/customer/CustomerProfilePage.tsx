@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -14,12 +14,15 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import type { Profile, SavedAddress, StoreSettings } from '../../types/database';
-import { InteractiveMapPicker } from '../InteractiveMapPicker';
 import {
   calculateDistanceKm,
   detectCurrentLocation,
   reverseGeocodeCoords,
 } from '../../utils/location';
+
+const InteractiveMapPicker = lazy(() =>
+  import('../InteractiveMapPicker').then((m) => ({ default: m.InteractiveMapPicker }))
+);
 
 interface CustomerProfilePageProps {
   profile: Profile;
@@ -312,12 +315,20 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
                 </div>
               )}
 
-              <InteractiveMapPicker
-                lat={addrLat}
-                lng={addrLng}
-                heightClass="h-52"
-                onChange={(lat, lng) => void handleMapPinChange(lat, lng)}
-              />
+              <Suspense
+                fallback={
+                  <div className="h-52 rounded-2xl bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500">
+                    Loading map...
+                  </div>
+                }
+              >
+                <InteractiveMapPicker
+                  lat={addrLat}
+                  lng={addrLng}
+                  heightClass="h-52"
+                  onChange={(lat, lng) => void handleMapPinChange(lat, lng)}
+                />
+              </Suspense>
 
               <textarea
                 rows={2}

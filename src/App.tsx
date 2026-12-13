@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -26,12 +26,6 @@ import type {
 import { AuthScreen } from './components/AuthScreen';
 import { OnboardingModal } from './components/OnboardingModal';
 import { CustomerStorefront } from './components/customer/CustomerStorefront';
-import { ProductDetailPage } from './components/customer/ProductDetailPage';
-import { CustomerOrdersPage } from './components/customer/CustomerOrdersPage';
-import { OrderSuccessPage } from './components/customer/OrderSuccessPage';
-import { CustomerProfilePage } from './components/customer/CustomerProfilePage';
-import { OwnerAdminPanel } from './components/owner/OwnerAdminPanel';
-import { DeliveryRiderView } from './components/delivery/DeliveryRiderView';
 import { detectCurrentLocation } from './utils/location';
 import {
   playNewOrderChime,
@@ -39,9 +33,45 @@ import {
   sendPushNotification,
 } from './utils/notifications';
 import { triggerSendPush } from './utils/pushSubscription';
+import { readFreshCache, writeFreshCache } from './utils/storeCache';
+
+const ProductDetailPage = lazy(() =>
+  import('./components/customer/ProductDetailPage').then((m) => ({
+    default: m.ProductDetailPage,
+  }))
+);
+const CustomerOrdersPage = lazy(() =>
+  import('./components/customer/CustomerOrdersPage').then((m) => ({
+    default: m.CustomerOrdersPage,
+  }))
+);
+const OrderSuccessPage = lazy(() =>
+  import('./components/customer/OrderSuccessPage').then((m) => ({
+    default: m.OrderSuccessPage,
+  }))
+);
+const CustomerProfilePage = lazy(() =>
+  import('./components/customer/CustomerProfilePage').then((m) => ({
+    default: m.CustomerProfilePage,
+  }))
+);
+const OwnerAdminPanel = lazy(() =>
+  import('./components/owner/OwnerAdminPanel').then((m) => ({
+    default: m.OwnerAdminPanel,
+  }))
+);
+const DeliveryRiderView = lazy(() =>
+  import('./components/delivery/DeliveryRiderView').then((m) => ({
+    default: m.DeliveryRiderView,
+  }))
+);
 
 const PROFILE_CACHE_KEY = 'atoz_cached_profile';
 const CART_CACHE_KEY = 'atoz_cached_cart';
+const SETTINGS_CACHE_KEY = 'atoz_cache_settings';
+const CATEGORIES_CACHE_KEY = 'atoz_cache_categories';
+const PRODUCTS_CACHE_KEY = 'atoz_cache_products';
+const ORDERS_PAGE_SIZE = 30;
 const HARDCODED_OWNER_EMAILS = ['sunildigitalstudio91@gmail.com'];
 
 function readCachedProfile(): Profile | null {
@@ -90,14 +120,26 @@ async function runSchemaResilientWrite<T = unknown>(
 
 export function App() {
   const cachedProfile = readCachedProfile();
+  const cachedSettings = readFreshCache<StoreSettings>(SETTINGS_CACHE_KEY);
+  const cachedCategories = readFreshCache<Category[]>(CATEGORIES_CACHE_KEY);
+  const cachedProducts = readFreshCache<Product[]>(PRODUCTS_CACHE_KEY);
+
   const [loading, setLoading] = useState(isSupabaseConfigured && !cachedProfile);
   const [profileLoading, setProfileLoading] = useState(isSupabaseConfigured);
   const [profile, setProfile] = useState<Profile | null>(cachedProfile);
-  const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEMO_STORE_SETTINGS);
-  const [categories, setCategories] = useState<Category[]>(DEMO_CATEGORIES);
-  const [products, setProducts] = useState<Product[]>(DEMO_PRODUCTS);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(
+    cachedSettings.data || DEMO_STORE_SETTINGS
+  );
+  const [categories, setCategories] = useState<Category[]>(
+    cachedCategories.data || DEMO_CATEGORIES
+  );
+  const [products, setProducts] = useState<Product[]>(
+    cachedProducts.data || DEMO_PRODUCTS
+  );
   const [coupons, setCoupons] = useState<Coupon[]>(DEMO_COUPONS);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [hasMoreOrders, setHasMoreOrders] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [cart, setCart] = useState<CartMap>(readCachedCart);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [incomingAlertOrder, setIncomingAlertOrder] = useState<Order | null>(null);
@@ -262,7 +304,7 @@ export function App() {
     };
   }, []);
 
-  // Fetch initial Supabase data & subscribe to Realtime
+  // Fetch initial Supabase data (respecting 5-min TTL cache & .limit(30) pagination)
   const profileId = profile?.id;
   const profileRole = profile?.role;
 
@@ -271,6 +313,10 @@ export function App() {
     if (!client || !profileId || !profileRole) return;
 
     const fetchInitial = async () => {
+      const settingsFresh = readFreshCache<StoreSettings>(SETTINGS_CACHE_KEY).isFresh;
+      const catsFresh = readFreshCache<Category[]>(CATEGORIES_CACHE_KEY).isFresh;
+      const productsFresh = readFreshCache<Product[]>(PRODUCTS_CACHE_KEY).isFresh;
+
       const ordersQuery =
         profileRole === 'customer'
           ? client
@@ -278,30 +324,38 @@ export function App() {
               .select('*')
               .eq('user_id', profileId)
               .order('created_at', { ascending: false })
+              .limit(ORDERS_PAGE_SIZE)
           : client
               .from('orders')
               .select('*')
-              .order('created_at', { ascending: false });
+              .order('created_at', { ascending: false })
+              .limit(ORDERS_PAGE_SIZE);
 
       const [settingsRes, catsRes, productsRes, couponsRes, ordersRes] =
         await Promise.all([
-          client
-            .from('store_settings')
-            .select(
-              'id,is_open,store_name,logo_url,delivery_time,banner_title,banner_subtitle,banner_image_url,shop_upi_id,shop_upi_qr_url,ticker_notice,free_gift_above,free_gift_title,min_order_free_delivery,delivery_fee,store_lat,store_lng,delivery_radius_km,allowed_area_name,store_phone'
-            )
-            .eq('id', 1)
-            .maybeSingle(),
-          client
-            .from('categories')
-            .select('id,name,image_url,sort_order')
-            .order('sort_order', { ascending: true }),
-          client
-            .from('products')
-            .select(
-              'id,category,name,unit,price,mrp,cost_price,image_url,image_url_2,in_stock,stock_qty,description,highlights,keywords,variants,is_flash_deal,flash_deal_ends_at,is_ration_combo,bulk_min_qty,bulk_price,expiry_date,barcode,is_loose,price_per_unit,weight_rate_unit'
-            )
-            .order('created_at', { ascending: false }),
+          settingsFresh && profileRole === 'customer'
+            ? Promise.resolve({ data: null })
+            : client
+                .from('store_settings')
+                .select(
+                  'id,is_open,store_name,logo_url,delivery_time,banner_title,banner_subtitle,banner_image_url,shop_upi_id,shop_upi_qr_url,ticker_notice,free_gift_above,free_gift_title,min_order_free_delivery,delivery_fee,store_lat,store_lng,delivery_radius_km,allowed_area_name,store_phone'
+                )
+                .eq('id', 1)
+                .maybeSingle(),
+          catsFresh && profileRole === 'customer'
+            ? Promise.resolve({ data: null })
+            : client
+                .from('categories')
+                .select('id,name,image_url,sort_order')
+                .order('sort_order', { ascending: true }),
+          productsFresh && profileRole === 'customer'
+            ? Promise.resolve({ data: null })
+            : client
+                .from('products')
+                .select(
+                  'id,category,name,unit,price,mrp,cost_price,image_url,image_url_2,in_stock,stock_qty,description,highlights,keywords,variants,is_flash_deal,flash_deal_ends_at,is_ration_combo,bulk_min_qty,bulk_price,expiry_date,barcode,is_loose,price_per_unit,weight_rate_unit'
+                )
+                .order('created_at', { ascending: false }),
           client
             .from('coupons')
             .select('id,code,discount_type,discount_value,min_order_amount,is_active')
@@ -309,116 +363,258 @@ export function App() {
           ordersQuery,
         ]);
 
-      if (settingsRes.data) setStoreSettings(settingsRes.data as StoreSettings);
-      if (catsRes.data && catsRes.data.length > 0) setCategories(catsRes.data as Category[]);
-      if (productsRes.data) setProducts(productsRes.data as Product[]);
+      if (settingsRes.data) {
+        const s = settingsRes.data as StoreSettings;
+        setStoreSettings(s);
+        writeFreshCache(SETTINGS_CACHE_KEY, s);
+      }
+      if (catsRes.data && catsRes.data.length > 0) {
+        const c = catsRes.data as Category[];
+        setCategories(c);
+        writeFreshCache(CATEGORIES_CACHE_KEY, c);
+      }
+      if (productsRes.data) {
+        const p = productsRes.data as Product[];
+        setProducts(p);
+        writeFreshCache(PRODUCTS_CACHE_KEY, p);
+      }
       if (couponsRes.data) setCoupons(couponsRes.data as Coupon[]);
 
       if (!ordersRes.error && ordersRes.data) {
-        setOrders(ordersRes.data as Order[]);
+        const list = ordersRes.data as Order[];
+        setOrders(list);
+        setHasMoreOrders(list.length >= ORDERS_PAGE_SIZE);
       } else if (profileRole === 'customer') {
         const fallbackOrders = await client
           .from('orders')
           .select('*')
           .eq('customer_id', profileId)
-          .order('created_at', { ascending: false });
-        if (fallbackOrders.data) setOrders(fallbackOrders.data as Order[]);
+          .order('created_at', { ascending: false })
+          .limit(ORDERS_PAGE_SIZE);
+        if (fallbackOrders.data) {
+          const list = fallbackOrders.data as Order[];
+          setOrders(list);
+          setHasMoreOrders(list.length >= ORDERS_PAGE_SIZE);
+        }
       }
     };
 
     void fetchInitial();
+  }, [profileId, profileRole]);
 
-    const channel = client
-      .channel('atoz-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'store_settings' },
-        (payload) => {
-          if (payload.new) setStoreSettings(payload.new as StoreSettings);
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'categories' },
-        (payload) => {
-          if (payload.eventType === 'INSERT' && payload.new) {
-            setCategories((prev) => [...prev, payload.new as Category]);
-          } else if (payload.eventType === 'UPDATE' && payload.new) {
-            const updated = payload.new as Category;
-            setCategories((prev) =>
-              prev
-                .map((c) => (c.id === updated.id ? updated : c))
-                .sort((a, b) => a.sort_order - b.sort_order)
-            );
-          } else if (payload.eventType === 'DELETE' && payload.old) {
-            const delId = (payload.old as { id: string }).id;
-            setCategories((prev) => prev.filter((c) => c.id !== delId));
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'products' },
-        (payload) => {
-          if (payload.eventType === 'INSERT' && payload.new) {
-            setProducts((prev) => [payload.new as Product, ...prev]);
-          } else if (payload.eventType === 'UPDATE' && payload.new) {
-            const updated = payload.new as Product;
-            setProducts((prev) =>
-              prev.map((p) => (p.id === updated.id ? updated : p))
-            );
-          } else if (payload.eventType === 'DELETE' && payload.old) {
-            const delId = (payload.old as { id: string }).id;
-            setProducts((prev) => prev.filter((p) => p.id !== delId));
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders' },
-        (payload) => {
-          if (payload.eventType === 'INSERT' && payload.new) {
-            const incoming = payload.new as Order;
-            setOrders((prev) =>
-              prev.some((o) => o.id === incoming.id)
-                ? prev.map((o) => (o.id === incoming.id ? incoming : o))
-                : [incoming, ...prev]
-            );
-            if (profileRole === 'owner') {
-              playNewOrderChime();
-              setIncomingAlertOrder(incoming);
-              void sendPushNotification(
-                `New Order ₹${incoming.total_amount}`,
-                `${incoming.customer_name} • ${(incoming.items || []).length} items`,
-                '/admin-icon.svg'
-              );
+  // Role-based Realtime:
+  // - Customers only connect if they have an active undelivered order or are on /orders
+  // - Owners/Riders use 1 multiplexed channel (`store-live-channel`)
+  // - Automatically disconnects after 2 minutes when tab is hidden
+  const hasActiveCustomerOrder = useMemo(
+    () =>
+      orders.some(
+        (o) =>
+          (o.user_id === profileId || o.customer_id === profileId) &&
+          o.status !== 'Delivered'
+      ),
+    [orders, profileId]
+  );
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !profileId || !profileRole) return;
+
+    const isOrdersRoute =
+      typeof window !== 'undefined' && window.location.pathname.startsWith('/orders');
+    const shouldSubscribe =
+      profileRole === 'owner' ||
+      profileRole === 'rider' ||
+      hasActiveCustomerOrder ||
+      isOrdersRoute;
+
+    if (!shouldSubscribe) return;
+
+    let activeChannel: ReturnType<typeof client.channel> | null = null;
+    let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const connectChannel = () => {
+      if (activeChannel) return;
+      const ch = client
+        .channel('store-live-channel')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'store_settings' },
+          (payload) => {
+            if (payload.new) {
+              const s = payload.new as StoreSettings;
+              setStoreSettings(s);
+              writeFreshCache(SETTINGS_CACHE_KEY, s);
             }
-          } else if (payload.eventType === 'UPDATE' && payload.new) {
-            const updated = payload.new as Order;
-            setOrders((prev) =>
-              prev.map((o) => (o.id === updated.id ? updated : o))
-            );
-            if (
-              profileRole === 'customer' &&
-              (updated.user_id === profileId || updated.customer_id === profileId)
-            ) {
-              void sendPushNotification(
-                `Order ${updated.status}`,
-                `Your A to Z General Store order is now ${updated.status}.`
-              );
-            }
-          } else if (payload.eventType === 'DELETE' && payload.old) {
-            const delId = (payload.old as { id: string }).id;
-            setOrders((prev) => prev.filter((o) => o.id !== delId));
           }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'categories' },
+          (payload) => {
+            if (payload.eventType === 'INSERT' && payload.new) {
+              setCategories((prev) => {
+                const next = [...prev, payload.new as Category];
+                writeFreshCache(CATEGORIES_CACHE_KEY, next);
+                return next;
+              });
+            } else if (payload.eventType === 'UPDATE' && payload.new) {
+              const updated = payload.new as Category;
+              setCategories((prev) => {
+                const next = prev
+                  .map((c) => (c.id === updated.id ? updated : c))
+                  .sort((a, b) => a.sort_order - b.sort_order);
+                writeFreshCache(CATEGORIES_CACHE_KEY, next);
+                return next;
+              });
+            } else if (payload.eventType === 'DELETE' && payload.old) {
+              const delId = (payload.old as { id: string }).id;
+              setCategories((prev) => {
+                const next = prev.filter((c) => c.id !== delId);
+                writeFreshCache(CATEGORIES_CACHE_KEY, next);
+                return next;
+              });
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'products' },
+          (payload) => {
+            if (payload.eventType === 'INSERT' && payload.new) {
+              setProducts((prev) => {
+                const next = [payload.new as Product, ...prev];
+                writeFreshCache(PRODUCTS_CACHE_KEY, next);
+                return next;
+              });
+            } else if (payload.eventType === 'UPDATE' && payload.new) {
+              const updated = payload.new as Product;
+              setProducts((prev) => {
+                const next = prev.map((p) => (p.id === updated.id ? updated : p));
+                writeFreshCache(PRODUCTS_CACHE_KEY, next);
+                return next;
+              });
+            } else if (payload.eventType === 'DELETE' && payload.old) {
+              const delId = (payload.old as { id: string }).id;
+              setProducts((prev) => {
+                const next = prev.filter((p) => p.id !== delId);
+                writeFreshCache(PRODUCTS_CACHE_KEY, next);
+                return next;
+              });
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'orders' },
+          (payload) => {
+            if (payload.eventType === 'INSERT' && payload.new) {
+              const incoming = payload.new as Order;
+              setOrders((prev) =>
+                prev.some((o) => o.id === incoming.id)
+                  ? prev.map((o) => (o.id === incoming.id ? incoming : o))
+                  : [incoming, ...prev]
+              );
+              if (profileRole === 'owner') {
+                playNewOrderChime();
+                setIncomingAlertOrder(incoming);
+                void sendPushNotification(
+                  `New Order ₹${incoming.total_amount}`,
+                  `${incoming.customer_name} • ${(incoming.items || []).length} items`,
+                  '/admin-icon.svg'
+                );
+              }
+            } else if (payload.eventType === 'UPDATE' && payload.new) {
+              const updated = payload.new as Order;
+              setOrders((prev) =>
+                prev.map((o) => (o.id === updated.id ? updated : o))
+              );
+              if (
+                profileRole === 'customer' &&
+                (updated.user_id === profileId || updated.customer_id === profileId)
+              ) {
+                void sendPushNotification(
+                  `Order ${updated.status}`,
+                  `Your A to Z General Store order is now ${updated.status}.`
+                );
+              }
+            } else if (payload.eventType === 'DELETE' && payload.old) {
+              const delId = (payload.old as { id: string }).id;
+              setOrders((prev) => prev.filter((o) => o.id !== delId));
+            }
+          }
+        )
+        .subscribe();
+
+      activeChannel = ch;
+    };
+
+    const disconnectChannel = () => {
+      if (activeChannel) {
+        void client.removeChannel(activeChannel);
+        activeChannel = null;
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenTimer = setTimeout(() => {
+          disconnectChannel();
+        }, 2 * 60 * 1000);
+      } else {
+        if (hiddenTimer) {
+          clearTimeout(hiddenTimer);
+          hiddenTimer = null;
         }
-      )
-      .subscribe();
+        connectChannel();
+      }
+    };
+
+    connectChannel();
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
-      void client.removeChannel(channel);
+      if (hiddenTimer) clearTimeout(hiddenTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      disconnectChannel();
     };
-  }, [profileId, profileRole]);
+  }, [profileId, profileRole, hasActiveCustomerOrder]);
+
+  const handleLoadOlderOrders = async () => {
+    const client = supabase;
+    if (!client || !profileId || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const from = orders.length;
+      const to = from + ORDERS_PAGE_SIZE - 1;
+      const query =
+        profileRole === 'customer'
+          ? client
+              .from('orders')
+              .select('*')
+              .eq('user_id', profileId)
+              .order('created_at', { ascending: false })
+              .range(from, to)
+          : client
+              .from('orders')
+              .select('*')
+              .order('created_at', { ascending: false })
+              .range(from, to);
+
+      const { data, error } = await query;
+      if (!error && data) {
+        const older = data as Order[];
+        setOrders((prev) => {
+          const map = new Map(prev.map((o) => [o.id, o]));
+          for (const o of older) map.set(o.id, o);
+          return Array.from(map.values());
+        });
+        setHasMoreOrders(older.length >= ORDERS_PAGE_SIZE);
+      }
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   const handleGoogleSignInForAdmin = async () => {
     if (!supabase) return;
@@ -907,7 +1103,15 @@ export function App() {
   return (
     <BrowserRouter>
       <div className="store-bg" />
-      <Routes>
+      <Suspense
+        fallback={
+          <div className="min-h-dvh flex flex-col items-center justify-center gap-3">
+            <Loader2 className="w-8 h-8 text-red-600 animate-spin" />
+            <p className="text-xs font-bold text-slate-600">Loading...</p>
+          </div>
+        }
+      >
+        <Routes>
         <Route
           path="/"
           element={
@@ -968,6 +1172,9 @@ export function App() {
                 profile={profile}
                 orders={orders}
                 storeSettings={storeSettings}
+                hasMoreOrders={hasMoreOrders}
+                loadingOlder={loadingOlder}
+                onLoadOlderOrders={handleLoadOlderOrders}
               />
             )
           }
@@ -983,6 +1190,9 @@ export function App() {
                 profile={profile}
                 orders={orders}
                 storeSettings={storeSettings}
+                hasMoreOrders={hasMoreOrders}
+                loadingOlder={loadingOlder}
+                onLoadOlderOrders={handleLoadOlderOrders}
               />
             )
           }
@@ -1076,6 +1286,9 @@ export function App() {
                 products={products}
                 categories={categories}
                 coupons={coupons}
+                hasMoreOrders={hasMoreOrders}
+                loadingOlder={loadingOlder}
+                onLoadOlderOrders={handleLoadOlderOrders}
                 incomingAlertOrder={incomingAlertOrder}
                 onDismissAlertOrder={() => setIncomingAlertOrder(null)}
                 onSignOut={() => void handleSignOut()}
@@ -1150,6 +1363,7 @@ export function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

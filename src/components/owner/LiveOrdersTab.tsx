@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import {
   Phone,
   MapPin,
@@ -22,13 +22,19 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import type { Order, OrderStatus, Product, StoreSettings } from '../../types/database';
-import { BarcodeDispatchModal } from './BarcodeDispatchModal';
 import { deletePaymentProof } from '../../utils/imageCompression';
+
+const BarcodeDispatchModal = lazy(() =>
+  import('./BarcodeDispatchModal').then((m) => ({ default: m.BarcodeDispatchModal }))
+);
 
 interface LiveOrdersTabProps {
   orders: Order[];
   products: Product[];
   storeSettings: StoreSettings;
+  hasMoreOrders?: boolean;
+  loadingOlder?: boolean;
+  onLoadOlderOrders?: () => Promise<void>;
   onUpdateOrder: (orderId: string, updates: Partial<Order>) => Promise<void>;
   onDeleteOrder: (orderId: string) => Promise<void>;
   onDeductStock: (productId: string, qtyToDeduct: number) => Promise<void>;
@@ -39,6 +45,9 @@ export const LiveOrdersTab: React.FC<LiveOrdersTabProps> = ({
   orders,
   products,
   storeSettings,
+  hasMoreOrders,
+  loadingOlder,
+  onLoadOlderOrders,
   onUpdateOrder,
   onDeleteOrder,
   onDeductStock,
@@ -628,15 +637,30 @@ export const LiveOrdersTab: React.FC<LiveOrdersTabProps> = ({
 
       {/* Barcode Scan-to-Dispatch Modal */}
       {dispatchOrder && (
-        <BarcodeDispatchModal
-          order={dispatchOrder}
-          products={products}
-          onClose={() => setDispatchOrder(null)}
-          onDeductStock={onDeductStock}
-          onConfirmDispatch={async (orderId) => {
-            await onUpdateOrder(orderId, { status: 'Out for Delivery' as OrderStatus });
-          }}
-        />
+        <Suspense fallback={null}>
+          <BarcodeDispatchModal
+            order={dispatchOrder}
+            products={products}
+            onClose={() => setDispatchOrder(null)}
+            onDeductStock={onDeductStock}
+            onConfirmDispatch={async (orderId) => {
+              await onUpdateOrder(orderId, { status: 'Out for Delivery' as OrderStatus });
+            }}
+          />
+        </Suspense>
+      )}
+
+      {hasMoreOrders && onLoadOlderOrders && (
+        <div className="flex justify-center pt-2 no-print">
+          <button
+            type="button"
+            disabled={loadingOlder}
+            onClick={() => void onLoadOlderOrders()}
+            className="btn-3d-white rounded-2xl px-5 py-2.5 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+          >
+            {loadingOlder ? 'Loading...' : 'Load Older Orders'}
+          </button>
+        </div>
       )}
 
       {/* Thermal Packing Slip */}

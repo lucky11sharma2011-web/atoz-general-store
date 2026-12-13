@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase';
 
-const MAX_BYTES = 120 * 1024; // 120 KB target
+const MAX_BYTES = 90 * 1024; // 90 KB target for fast 4G & minimal Supabase Storage egress
 
 function loadImageElement(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -39,10 +39,14 @@ function canvasToBlob(
  * Resizes an image to max 800px width and compresses it to WebP (quality 0.78),
  * stepping down quality if needed to keep the output under 120 KB.
  */
+/**
+ * Resizes an image to max 700px width and compresses it to WebP (quality 0.72),
+ * stepping down quality if needed to keep the output under 90 KB.
+ */
 export async function compressImageToWebP(
   file: File,
-  maxWidth = 800,
-  initialQuality = 0.75
+  maxWidth = 700,
+  initialQuality = 0.72
 ): Promise<File> {
   const img = await loadImageElement(file);
   const scale = img.width > maxWidth ? maxWidth / img.width : 1;
@@ -78,7 +82,7 @@ export async function uploadCompressedImage(
   folder: string,
   file: File
 ): Promise<string> {
-  const compressed = await compressImageToWebP(file, 800, 0.75);
+  const compressed = await compressImageToWebP(file, 700, 0.72);
 
   if (!supabase) {
     return new Promise((resolve, reject) => {

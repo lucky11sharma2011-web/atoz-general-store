@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Save, Printer, Navigation, Upload, QrCode, MessageCircle, ShieldPlus, Trash2, Bike } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { StoreSettings } from '../../types/database';
 import { detectCurrentLocation } from '../../utils/location';
 import { uploadCompressedImage } from '../../utils/imageCompression';
 import { supabase } from '../../lib/supabase';
-import { InteractiveMapPicker } from '../InteractiveMapPicker';
+
+const InteractiveMapPicker = lazy(() =>
+  import('../InteractiveMapPicker').then((m) => ({ default: m.InteractiveMapPicker }))
+);
 
 interface BrandingLocationTabProps {
   storeSettings: StoreSettings;
@@ -484,15 +487,23 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
               </p>
             )}
 
-            <InteractiveMapPicker
-              lat={form.store_lat || 24.0408}
-              lng={form.store_lng || 84.0715}
-              radiusKm={form.delivery_radius_km}
-              heightClass="h-64"
-              onChange={(lat, lng) =>
-                setForm((prev) => ({ ...prev, store_lat: lat, store_lng: lng }))
+            <Suspense
+              fallback={
+                <div className="h-64 rounded-2xl bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500">
+                  Loading map...
+                </div>
               }
-            />
+            >
+              <InteractiveMapPicker
+                lat={form.store_lat || 24.0408}
+                lng={form.store_lng || 84.0715}
+                radiusKm={form.delivery_radius_km}
+                heightClass="h-64"
+                onChange={(lat, lng) =>
+                  setForm((prev) => ({ ...prev, store_lat: lat, store_lng: lng }))
+                }
+              />
+            </Suspense>
           </div>
         </div>
 

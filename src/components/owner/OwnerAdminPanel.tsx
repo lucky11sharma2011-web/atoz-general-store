@@ -63,6 +63,9 @@ interface OwnerAdminPanelProps {
   onToggleCoupon: (id: string, isActive: boolean) => Promise<void>;
   onDeleteCoupon: (id: string) => Promise<void>;
   onBlockCustomer?: (customerId: string) => Promise<void>;
+  hasMoreOrders?: boolean;
+  loadingOlder?: boolean;
+  onLoadOlderOrders?: () => Promise<void>;
 }
 
 type AdminTab = 'orders' | 'delivery' | 'inventory' | 'categories' | 'branding';
@@ -93,6 +96,9 @@ export const OwnerAdminPanel: React.FC<OwnerAdminPanelProps> = ({
   onToggleCoupon,
   onDeleteCoupon,
   onBlockCustomer,
+  hasMoreOrders,
+  loadingOlder,
+  onLoadOlderOrders,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('orders');
   const [pushStatus, setPushStatus] = useState<string | null>(null);
@@ -305,6 +311,9 @@ export const OwnerAdminPanel: React.FC<OwnerAdminPanelProps> = ({
             orders={orders}
             products={products}
             storeSettings={storeSettings}
+            hasMoreOrders={hasMoreOrders}
+            loadingOlder={loadingOlder}
+            onLoadOlderOrders={onLoadOlderOrders}
             onUpdateOrder={onUpdateOrder}
             onDeleteOrder={onDeleteOrder}
             onDeductStock={onDeductStock}

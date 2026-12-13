@@ -22,6 +22,9 @@ interface CustomerOrdersPageProps {
   profile: Profile;
   orders: Order[];
   storeSettings: StoreSettings;
+  hasMoreOrders?: boolean;
+  loadingOlder?: boolean;
+  onLoadOlderOrders?: () => Promise<void>;
 }
 
 const TIMELINE_STEPS: { status: OrderStatus; label: string; icon: React.ReactNode }[] = [
@@ -35,6 +38,9 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
   profile,
   orders,
   storeSettings,
+  hasMoreOrders,
+  loadingOlder,
+  onLoadOlderOrders,
 }) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -387,6 +393,19 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
               </p>
             </button>
           ))
+        )}
+
+        {hasMoreOrders && onLoadOlderOrders && (
+          <div className="flex justify-center pt-2">
+            <button
+              type="button"
+              disabled={loadingOlder}
+              onClick={() => void onLoadOlderOrders()}
+              className="btn-3d-white rounded-2xl px-5 py-2.5 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+            >
+              {loadingOlder ? 'Loading...' : 'Load Older Orders'}
+            </button>
+          </div>
         )}
       </main>
     </div>

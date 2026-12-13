@@ -12,7 +12,7 @@ import {
   CalendarClock,
   Copy,
 } from 'lucide-react';
-import { Html5Qrcode } from 'html5-qrcode';
+import type { Html5Qrcode } from 'html5-qrcode';
 import type { Category, Product } from '../../types/database';
 import { uploadCompressedImage } from '../../utils/imageCompression';
 import { EditProductModal } from './EditProductModal';
@@ -73,34 +73,40 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
 
   useEffect(() => {
     if (!scannerOpen) return;
-    const qr = new Html5Qrcode('barcode-reader');
-    scannerRef.current = qr;
+    let cancelled = false;
 
-    qr.start(
-      { facingMode: 'environment' },
-      { fps: 10, qrbox: { width: 240, height: 140 } },
-      (decodedText) => {
-        setBarcode(decodedText);
-        const existing = products.find((p) => p.barcode === decodedText);
-        if (existing) {
-          setScanMsg(`Matched "${existing.name}" — Stock incremented by +5!`);
-          void onUpdateProduct(existing.id, {
-            stock_qty: existing.stock_qty + 5,
-            in_stock: true,
-          });
-        } else {
-          setScanMsg(`Scanned barcode ${decodedText}. Fill product details below.`);
-        }
-        setScannerOpen(false);
-      },
-      () => undefined
-    ).catch((err: unknown) => {
-      setScanMsg(
-        err instanceof Error ? err.message : 'Camera access denied or unavailable.'
-      );
+    void import('html5-qrcode').then(({ Html5Qrcode }) => {
+      if (cancelled) return;
+      const qr = new Html5Qrcode('barcode-reader');
+      scannerRef.current = qr;
+
+      qr.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 240, height: 140 } },
+        (decodedText) => {
+          setBarcode(decodedText);
+          const existing = products.find((p) => p.barcode === decodedText);
+          if (existing) {
+            setScanMsg(`Matched "${existing.name}" — Stock incremented by +5!`);
+            void onUpdateProduct(existing.id, {
+              stock_qty: existing.stock_qty + 5,
+              in_stock: true,
+            });
+          } else {
+            setScanMsg(`Scanned barcode ${decodedText}. Fill product details below.`);
+          }
+          setScannerOpen(false);
+        },
+        () => undefined
+      ).catch((err: unknown) => {
+        setScanMsg(
+          err instanceof Error ? err.message : 'Camera access denied or unavailable.'
+        );
+      });
     });
 
     return () => {
+      cancelled = true;
       if (scannerRef.current?.isScanning) {
         void scannerRef.current.stop().catch(() => undefined);
       }
