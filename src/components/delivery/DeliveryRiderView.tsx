@@ -196,7 +196,7 @@ export const DeliveryRiderView: React.FC<DeliveryRiderViewProps> = ({
                   className="w-full btn-3d-yellow rounded-2xl py-3 px-4 text-xs font-extrabold flex items-center justify-center gap-2"
                 >
                   <Navigation className="w-4 h-4 text-red-600" />
-                  Start Turn-by-Turn Navigation in Google Maps
+                  Navigate in Google Maps
                 </a>
               </div>
 

@@ -148,25 +148,34 @@ export function App() {
       const user = session.user;
       const userEmail = (user.email || '').toLowerCase().trim();
 
-      const [{ data: existingProfile }, { data: inviteRow }] = await Promise.all([
-        client
-          .from('profiles')
-          .select('id, email, full_name, phone, address, lat, lng, role')
-          .eq('id', user.id)
-          .maybeSingle(),
-        userEmail
-          ? client
-              .from('admin_invites')
-              .select('email')
-              .eq('email', userEmail)
-              .maybeSingle()
-          : Promise.resolve({ data: null }),
-      ]);
+      const [{ data: existingProfile }, { data: inviteRow }, { data: riderInviteRow }] =
+        await Promise.all([
+          client
+            .from('profiles')
+            .select('id, email, full_name, phone, address, lat, lng, role')
+            .eq('id', user.id)
+            .maybeSingle(),
+          userEmail
+            ? client
+                .from('admin_invites')
+                .select('email')
+                .eq('email', userEmail)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
+          userEmail
+            ? client
+                .from('rider_invites')
+                .select('email, rider_name, rider_phone')
+                .eq('email', userEmail)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
+        ]);
 
       if (!mounted) return;
 
       const isOwnerFallback =
         HARDCODED_OWNER_EMAILS.includes(userEmail) || Boolean(inviteRow);
+      const isRiderFallback = Boolean(riderInviteRow);
 
       const avatarUrl =
         (user.user_metadata?.avatar_url as string | undefined) ||
@@ -174,12 +183,19 @@ export function App() {
         null;
 
       if (existingProfile) {
+        const currentRole = (existingProfile as Profile).role || 'customer';
+        const resolvedRole = isOwnerFallback
+          ? 'owner'
+          : currentRole === 'owner'
+          ? 'owner'
+          : isRiderFallback
+          ? 'rider'
+          : currentRole;
+
         const freshProfile: Profile = {
           ...(existingProfile as Profile),
           avatar_url: avatarUrl ?? (existingProfile as Profile).avatar_url ?? null,
-          role: isOwnerFallback
-            ? 'owner'
-            : ((existingProfile as Profile).role || 'customer'),
+          role: resolvedRole,
         };
         try {
           localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(freshProfile));
@@ -199,7 +215,7 @@ export function App() {
           phone: null,
           address: null,
           referral_code: `ATOZ-${user.id.slice(0, 5).toUpperCase()}`,
-          role: isOwnerFallback ? 'owner' : 'customer',
+          role: isOwnerFallback ? 'owner' : isRiderFallback ? 'rider' : 'customer',
         };
         await client.from('profiles').upsert(
           {
@@ -1089,14 +1105,38 @@ export function App() {
         <Route
           path="/delivery"
           element={
-            !profile ? (
+            profileLoading ? (
+              <div className="min-h-dvh flex flex-col items-center justify-center gap-3">
+                <Loader2 className="w-8 h-8 text-red-600 animate-spin" />
+                <p className="text-xs font-bold text-slate-600">
+                  Verifying Delivery Partner Access...
+                </p>
+              </div>
+            ) : !profile ? (
               <AuthScreen
-                title="A to Z Delivery Rider"
-                subtitle="Sign in with your Rider or Owner account to view active deliveries."
+                title="A to Z Delivery Partner"
+                subtitle="Sign in with your assigned Delivery Partner or Owner Google account."
                 targetRole="rider"
               />
             ) : profile.role !== 'rider' && profile.role !== 'owner' ? (
-              <Navigate to="/" replace />
+              <div className="min-h-dvh flex flex-col items-center justify-center p-6 text-center">
+                <div className="w-full max-w-sm glass-modal rounded-3xl p-6 space-y-4">
+                  <p className="text-lg font-black text-red-600">
+                    Access Denied
+                  </p>
+                  <p className="text-xs text-slate-600 font-medium">
+                    Access Denied — Ask Admin to assign your Gmail (
+                    <span className="font-bold">{profile.email}</span>) as a Delivery Partner.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="w-full btn-3d-red rounded-2xl py-2.5 px-4 text-xs font-extrabold cursor-pointer"
+                  >
+                    Switch Google Account
+                  </button>
+                </div>
+              </div>
             ) : (
               <DeliveryRiderView
                 storeSettings={storeSettings}

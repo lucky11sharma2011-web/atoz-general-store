@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Printer, Navigation, Upload, QrCode, MessageCircle, ShieldPlus, Trash2 } from 'lucide-react';
+import { Save, Printer, Navigation, Upload, QrCode, MessageCircle, ShieldPlus, Trash2, Bike } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { StoreSettings } from '../../types/database';
 import { detectCurrentLocation } from '../../utils/location';
@@ -33,6 +33,15 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
   const [adminMsg, setAdminMsg] = useState<string | null>(null);
   const [adminBusy, setAdminBusy] = useState(false);
 
+  const [riderEmail, setRiderEmail] = useState('');
+  const [riderName, setRiderName] = useState('');
+  const [riderPhone, setRiderPhone] = useState('');
+  const [riderList, setRiderList] = useState<
+    Array<{ email: string; name?: string | null; phone?: string | null }>
+  >([]);
+  const [riderMsg, setRiderMsg] = useState<string | null>(null);
+  const [riderBusy, setRiderBusy] = useState(false);
+
   useEffect(() => {
     if (!supabase) return;
     void supabase
@@ -42,7 +51,97 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
       .then(({ data }) => {
         if (data) setAdminList(data.map((r) => (r as { email: string }).email));
       });
+
+    void Promise.all([
+      supabase.from('rider_invites').select('email, rider_name, rider_phone'),
+      supabase
+        .from('profiles')
+        .select('email, full_name, phone')
+        .eq('role', 'rider'),
+    ]).then(([invitesRes, profilesRes]) => {
+      const merged = new Map<
+        string,
+        { email: string; name?: string | null; phone?: string | null }
+      >();
+      for (const row of (invitesRes.data || []) as Array<{
+        email: string;
+        rider_name?: string | null;
+        rider_phone?: string | null;
+      }>) {
+        merged.set(row.email.toLowerCase(), {
+          email: row.email.toLowerCase(),
+          name: row.rider_name,
+          phone: row.rider_phone,
+        });
+      }
+      for (const row of (profilesRes.data || []) as Array<{
+        email: string;
+        full_name?: string | null;
+        phone?: string | null;
+      }>) {
+        const key = row.email.toLowerCase();
+        const prev = merged.get(key);
+        merged.set(key, {
+          email: key,
+          name: prev?.name || row.full_name,
+          phone: prev?.phone || row.phone,
+        });
+      }
+      setRiderList(Array.from(merged.values()));
+    });
   }, []);
+
+  const handleManageRider = async (
+    email: string,
+    name: string,
+    phone: string,
+    makeRider: boolean
+  ) => {
+    const clean = email.trim().toLowerCase();
+    if (!clean || !clean.includes('@')) {
+      setRiderMsg('Please enter a valid Gmail address.');
+      return;
+    }
+    setRiderBusy(true);
+    setRiderMsg(null);
+    try {
+      if (supabase) {
+        const { error } = await supabase.rpc('manage_rider_role', {
+          target_email: clean,
+          r_name: name.trim(),
+          r_phone: phone.replace(/\D/g, ''),
+          make_rider: makeRider,
+        });
+        if (error) throw error;
+      }
+      if (makeRider) {
+        setRiderList((prev) => {
+          const filtered = prev.filter((r) => r.email !== clean);
+          return [
+            ...filtered,
+            { email: clean, name: name.trim(), phone: phone.replace(/\D/g, '') },
+          ];
+        });
+        setRiderEmail('');
+        setRiderName('');
+        setRiderPhone('');
+        setRiderMsg(`Assigned Delivery Rider: ${clean}`);
+      } else {
+        setRiderList((prev) => prev.filter((r) => r.email !== clean));
+        setRiderMsg(`Removed Delivery Rider: ${clean}`);
+      }
+    } catch (err) {
+      setRiderMsg(
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message: unknown }).message)
+          : 'Failed to update rider role.'
+      );
+    } finally {
+      setRiderBusy(false);
+    }
+  };
 
   const handleManageAdmin = async (email: string, makeAdmin: boolean) => {
     const clean = email.trim().toLowerCase();
@@ -463,6 +562,87 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Revoke
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Manage Delivery Riders */}
+      <div className="card-3d rounded-3xl p-4 sm:p-5 space-y-3 no-print">
+        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+          <Bike className="w-4 h-4 text-red-600" />
+          Manage Delivery Riders
+        </h3>
+        <p className="text-[11px] text-slate-500">
+          Assign delivery partners by Gmail so they can sign in at /delivery.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input
+            type="email"
+            value={riderEmail}
+            onChange={(e) => setRiderEmail(e.target.value)}
+            placeholder="rider@gmail.com"
+            className="input-clean rounded-xl px-3.5 py-2.5 text-xs font-medium"
+          />
+          <input
+            type="text"
+            value={riderName}
+            onChange={(e) => setRiderName(e.target.value)}
+            placeholder="Rider Name"
+            className="input-clean rounded-xl px-3.5 py-2.5 text-xs font-medium"
+          />
+          <input
+            type="tel"
+            maxLength={10}
+            value={riderPhone}
+            onChange={(e) => setRiderPhone(e.target.value.replace(/\D/g, ''))}
+            placeholder="10-Digit Mobile"
+            className="input-clean rounded-xl px-3.5 py-2.5 text-xs font-medium"
+          />
+        </div>
+
+        <button
+          type="button"
+          disabled={riderBusy}
+          onClick={() =>
+            void handleManageRider(riderEmail, riderName, riderPhone, true)
+          }
+          className="w-full sm:w-auto btn-3d-yellow rounded-xl px-4 py-2.5 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+        >
+          Assign Delivery Boy
+        </button>
+
+        {riderMsg && (
+          <p className="text-xs font-bold text-slate-800 bg-yellow-50 border border-yellow-200 px-3 py-2 rounded-xl">
+            {riderMsg}
+          </p>
+        )}
+
+        {riderList.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            {riderList.map((r) => (
+              <div
+                key={r.email}
+                className="flex items-center justify-between rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-900 truncate">
+                    {r.name || 'Delivery Partner'}{' '}
+                    {r.phone ? `• +91 ${r.phone}` : ''}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">{r.email}</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={riderBusy}
+                  onClick={() => void handleManageRider(r.email, '', '', false)}
+                  className="text-red-600 font-extrabold flex items-center gap-1 cursor-pointer hover:underline shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Remove Rider
                 </button>
               </div>
             ))}

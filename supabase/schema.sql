@@ -178,6 +178,53 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- 10. Rider Invites Table + manage_rider_role RPC
+CREATE TABLE IF NOT EXISTS public.rider_invites (
+  email TEXT PRIMARY KEY,
+  rider_name TEXT,
+  rider_phone TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.rider_invites ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated read rider_invites" ON public.rider_invites FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY "Owners manage rider_invites" ON public.rider_invites FOR ALL USING (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'owner')
+);
+
+CREATE OR REPLACE FUNCTION public.manage_rider_role(
+  target_email TEXT,
+  r_name TEXT,
+  r_phone TEXT,
+  make_rider BOOLEAN
+)
+RETURNS VOID AS $$
+DECLARE
+  clean_email TEXT := lower(trim(target_email));
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'owner') THEN
+    RAISE EXCEPTION 'Only owners can manage delivery riders';
+  END IF;
+
+  IF make_rider THEN
+    INSERT INTO public.rider_invites (email, rider_name, rider_phone)
+    VALUES (clean_email, nullif(trim(r_name), ''), nullif(trim(r_phone), ''))
+    ON CONFLICT (email) DO UPDATE
+      SET rider_name = COALESCE(EXCLUDED.rider_name, public.rider_invites.rider_name),
+          rider_phone = COALESCE(EXCLUDED.rider_phone, public.rider_invites.rider_phone);
+
+    UPDATE public.profiles
+    SET role = 'rider',
+        full_name = COALESCE(nullif(trim(r_name), ''), full_name),
+        phone = COALESCE(nullif(trim(r_phone), ''), phone)
+    WHERE lower(email) = clean_email;
+  ELSE
+    DELETE FROM public.rider_invites WHERE lower(email) = clean_email;
+    UPDATE public.profiles SET role = 'customer' WHERE lower(email) = clean_email AND role = 'rider';
+  END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
 -- Enable RLS
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.store_settings ENABLE ROW LEVEL SECURITY;

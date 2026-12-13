@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ShieldCheck, AlertCircle, Zap } from 'lucide-react';
+import { ShieldCheck, AlertCircle, Zap, Download } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 import type { UserRole } from '../types/database';
 
 interface AuthScreenProps {
@@ -16,6 +17,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { canInstall, triggerInstall } = usePwaInstall();
 
   const handleGoogleSignIn = async () => {
     if (!supabase) {
@@ -107,8 +109,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               ? 'Connecting to Google...'
               : targetRole === 'owner'
               ? 'Admin Sign In — Continue with Google'
+              : targetRole === 'rider'
+              ? 'A to Z Delivery Partner — Sign In with Google'
               : 'Continue with Google'}
           </button>
+
+          {targetRole === 'rider' && canInstall && (
+            <button
+              type="button"
+              onClick={() => void triggerInstall()}
+              className="mt-3 w-full btn-3d-yellow rounded-2xl py-3 px-4 flex items-center justify-center gap-2 text-xs font-extrabold cursor-pointer"
+            >
+              <Download className="w-4 h-4 text-red-600" />
+              Install Delivery App
+            </button>
+          )}
 
           <div className="mt-6 flex items-center gap-1.5 text-[11px] text-slate-500">
             <ShieldCheck className="w-3.5 h-3.5 text-red-600" />
