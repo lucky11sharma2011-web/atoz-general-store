@@ -320,7 +320,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         </div>
       </main>
 
-      <div className="fixed bottom-0 left-0 right-0 z-40 glass-sticky border-t border-slate-200 px-4 py-3">
+      <div className="fixed bottom-0 left-0 right-0 z-40 glass-sticky border-t border-slate-200 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <div>
             <p className="text-xs text-slate-500 font-semibold">{activeUnit}</p>

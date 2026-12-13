@@ -13,10 +13,12 @@ import {
   Receipt,
   BellRing,
   MessageCircle,
+  RotateCcw,
 } from 'lucide-react';
-import type { Order, OrderStatus, Profile, StoreSettings } from '../../types/database';
+import type { Order, OrderItem, OrderStatus, Profile, StoreSettings } from '../../types/database';
 import { subscribeToWebPush } from '../../utils/pushSubscription';
 import { supabase } from '../../lib/supabase';
+import { MadeByFooter } from '../MadeByFooter';
 
 interface CustomerOrdersPageProps {
   profile: Profile;
@@ -25,6 +27,7 @@ interface CustomerOrdersPageProps {
   hasMoreOrders?: boolean;
   loadingOlder?: boolean;
   onLoadOlderOrders?: () => Promise<void>;
+  onReorderItems?: (items: OrderItem[]) => void;
 }
 
 const TIMELINE_STEPS: { status: OrderStatus; label: string; icon: React.ReactNode }[] = [
@@ -41,6 +44,7 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
   hasMoreOrders,
   loadingOlder,
   onLoadOlderOrders,
+  onReorderItems,
 }) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -57,7 +61,8 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
         .from('orders')
         .select('*')
         .eq('user_id', profile.id)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(30);
 
       if (!mounted) return;
       if (!res.error && res.data) {
@@ -70,7 +75,8 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
         .from('orders')
         .select('*')
         .eq('customer_id', profile.id)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(30);
 
       if (mounted && !fallback.error && fallback.data) {
         setFetchedOrders(fallback.data as Order[]);
@@ -127,7 +133,7 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
             </button>
             <div className="text-center">
               <h1 className="text-sm font-black text-slate-900">
-                Order #{selectedOrder.id.slice(-6).toUpperCase()}
+                Order #A2Z-{selectedOrder.id.slice(-4).toUpperCase()}
               </h1>
               <p className="text-[11px] font-bold text-slate-500">
                 {new Date(selectedOrder.created_at).toLocaleString()}
@@ -211,12 +217,17 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
 
             {selectedOrder.payment_method === 'UPI' &&
               selectedOrder.delivery_otp && (
-                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
-                    <ShieldCheck className="w-4 h-4 text-emerald-700" />
-                    <span>4-Digit Delivery Verification OTP:</span>
+                <div className="rounded-2xl bg-gradient-to-r from-[#F8CB46]/30 to-red-50 border-2 border-red-500 p-3.5 flex items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-1.5 text-xs font-black text-red-700">
+                      <ShieldCheck className="w-4 h-4 text-red-600 shrink-0" />
+                      <span>Prepaid 4-Digit Delivery OTP</span>
+                    </div>
+                    <p className="text-[11px] font-semibold text-slate-700">
+                      Share this 4-digit OTP with the delivery rider at your doorstep
+                    </p>
                   </div>
-                  <span className="text-base font-black tracking-widest text-red-600 bg-white px-3 py-1 rounded-xl border border-emerald-200">
+                  <span className="text-lg font-black tracking-widest text-red-600 bg-white px-3.5 py-1.5 rounded-xl border-2 border-red-300 shrink-0 shadow-sm">
                     {selectedOrder.delivery_otp}
                   </span>
                 </div>
@@ -305,7 +316,7 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
                 className="btn-3d-yellow rounded-2xl py-3 text-xs font-extrabold flex items-center justify-center gap-1.5"
               >
                 <Phone className="w-4 h-4 text-red-600" />
-                Call Store
+                Call Store / Rider
               </a>
               <a
                 href={`https://wa.me/91${storePhone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
@@ -323,6 +334,7 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
             </div>
           </div>
         </main>
+        <MadeByFooter className="mt-8" />
       </div>
     );
   }
@@ -359,30 +371,38 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
           </div>
         ) : (
           myOrders.map((order) => (
-            <button
+            <div
               key={order.id}
-              type="button"
-              onClick={() => navigate(`/orders/${order.id}`)}
-              className="w-full text-left card-3d rounded-3xl p-4 space-y-2.5 cursor-pointer hover:border-red-400"
+              className="w-full card-3d rounded-3xl p-4 space-y-3"
             >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#F8CB46] text-slate-900 text-[10px] font-extrabold">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span
+                    className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      order.status === 'Delivered'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : String(order.status) === 'Cancelled'
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-[#F8CB46] text-slate-900'
+                    }`}
+                  >
                     {order.status}
                   </span>
-                  <p className="text-xs font-extrabold text-slate-900 mt-1">
-                    Order #{order.id.slice(-6).toUpperCase()} •{' '}
+                  <p className="text-xs font-black text-slate-900 mt-1.5">
+                    #A2Z-{order.id.slice(-4).toUpperCase()} •{' '}
                     {(order.items || []).length} items
                   </p>
                   <p className="text-[11px] text-slate-500">
                     {new Date(order.created_at).toLocaleString()}
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="text-right shrink-0">
                   <span className="text-sm font-black text-red-600">
                     ₹{order.total_amount}
                   </span>
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                  <p className="text-[10px] font-bold text-slate-500">
+                    {order.payment_method === 'UPI' ? 'Prepaid UPI' : 'COD'}
+                  </p>
                 </div>
               </div>
 
@@ -391,7 +411,31 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
                   .map((i) => `${i.quantity}× ${i.name}`)
                   .join(', ')}
               </p>
-            </button>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => navigate(`/orders/${order.id}`)}
+                  className="btn-3d-white rounded-xl py-2.5 px-3 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <span>View Full Details</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                </button>
+                {onReorderItems && (order.items || []).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onReorderItems(order.items);
+                      navigate('/');
+                    }}
+                    className="btn-3d-yellow rounded-xl py-2.5 px-3 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-red-600" />
+                    <span>Reorder Items</span>
+                  </button>
+                )}
+              </div>
+            </div>
           ))
         )}
 
@@ -408,6 +452,7 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
           </div>
         )}
       </main>
+      <MadeByFooter className="mt-8" />
     </div>
   );
 };

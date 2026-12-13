@@ -505,11 +505,14 @@ export function App() {
           (payload) => {
             if (payload.eventType === 'INSERT' && payload.new) {
               const incoming = payload.new as Order;
-              setOrders((prev) =>
-                prev.some((o) => o.id === incoming.id)
-                  ? prev.map((o) => (o.id === incoming.id ? incoming : o))
-                  : [incoming, ...prev]
-              );
+              setOrders((prev) => {
+                const map = new Map<string, Order>();
+                map.set(incoming.id, incoming);
+                for (const o of prev) {
+                  if (!map.has(o.id)) map.set(o.id, o);
+                }
+                return Array.from(map.values());
+              });
               if (profileRole === 'owner') {
                 playNewOrderChime();
                 setIncomingAlertOrder(incoming);
@@ -1235,6 +1238,10 @@ export function App() {
                 hasMoreOrders={hasMoreOrders}
                 loadingOlder={loadingOlder}
                 onLoadOlderOrders={handleLoadOlderOrders}
+                onReorderItems={(items) => {
+                  handleAddManyToCart(items);
+                  setCheckoutOpen(true);
+                }}
               />
             )
           }
@@ -1253,6 +1260,10 @@ export function App() {
                 hasMoreOrders={hasMoreOrders}
                 loadingOlder={loadingOlder}
                 onLoadOlderOrders={handleLoadOlderOrders}
+                onReorderItems={(items) => {
+                  handleAddManyToCart(items);
+                  setCheckoutOpen(true);
+                }}
               />
             )
           }

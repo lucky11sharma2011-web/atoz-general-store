@@ -714,7 +714,7 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
         </div>
 
         {/* Footer CTA */}
-        <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-4">
+        <div className="pt-3 pb-[env(safe-area-inset-bottom)] border-t border-slate-200 flex items-center justify-between gap-3">
           <div>
             <p className="text-[11px] text-slate-500 font-semibold">Total Payable</p>
             <p className="text-lg font-black text-slate-900">₹{totalAmount}</p>

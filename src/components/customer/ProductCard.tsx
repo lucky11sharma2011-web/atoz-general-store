@@ -84,7 +84,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             src={product.image_url}
             alt={product.name}
             loading="lazy"
-            className="w-full h-full object-cover rounded-lg transition-transform duration-300 group-hover:-translate-y-1 group-hover:scale-[1.03]"
+            className="w-full h-full object-contain rounded-lg transition-transform duration-300 group-hover:-translate-y-1 group-hover:scale-[1.03]"
           />
         </div>
 
@@ -166,7 +166,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             type="button"
             disabled={!product.in_stock}
             onClick={() => onAdd(cartKey)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
               product.in_stock
                 ? 'btn-3d-yellow'
                 : 'bg-slate-200 text-slate-500 border border-slate-300'
@@ -175,23 +175,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             + ADD
           </button>
         ) : (
-          <div className="flex items-center gap-1 btn-3d-red rounded-xl px-1.5 py-1">
+          <div className="min-h-[38px] flex items-center gap-1 btn-3d-red rounded-xl px-1.5 py-1">
             <button
               type="button"
               onClick={() => onRemove(cartKey)}
               aria-label={`Decrease ${product.name}`}
-              className="w-6 h-6 rounded-lg bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-lg bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer"
             >
               <Minus className="w-3.5 h-3.5 text-white stroke-[2.5]" />
             </button>
-            <span className="min-w-[16px] text-center text-xs font-extrabold text-white">
+            <span className="min-w-[18px] text-center text-xs font-extrabold text-white">
               {quantity}
             </span>
             <button
               type="button"
               onClick={() => onAdd(cartKey)}
               aria-label={`Increase ${product.name}`}
-              className="w-6 h-6 rounded-lg bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-lg bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-white stroke-[2.5]" />
             </button>

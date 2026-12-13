@@ -247,60 +247,60 @@ export const OwnerAdminPanel: React.FC<OwnerAdminPanelProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="flex overflow-x-auto no-scrollbar gap-2 pb-0.5">
             <button
               type="button"
               onClick={() => setActiveTab('orders')}
-              className={`py-2 px-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer ${
+              className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'orders' ? 'btn-3d-red' : 'btn-3d-white'
               }`}
             >
               <ClipboardList className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Orders ({activeOrdersCount})</span>
+              <span>Orders ({activeOrdersCount})</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('delivery')}
-              className={`py-2 px-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer ${
+              className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'delivery' ? 'btn-3d-red' : 'btn-3d-yellow'
               }`}
             >
               <Bike className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Delivery Mode</span>
+              <span>Delivery Mode</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('inventory')}
-              className={`py-2 px-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer ${
+              className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'inventory' ? 'btn-3d-red' : 'btn-3d-white'
               }`}
             >
               <Package className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Products</span>
+              <span>Products</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('categories')}
-              className={`py-2 px-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer ${
+              className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'categories' ? 'btn-3d-red' : 'btn-3d-white'
               }`}
             >
               <Grid className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Cat &amp; Deals</span>
+              <span>Cat &amp; Deals</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('branding')}
-              className={`py-2 px-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer ${
+              className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'branding' ? 'btn-3d-red' : 'btn-3d-white'
               }`}
             >
               <Palette className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Store &amp; QR</span>
+              <span>Store &amp; QR</span>
             </button>
           </div>
         </div>

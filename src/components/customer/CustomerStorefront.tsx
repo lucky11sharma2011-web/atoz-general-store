@@ -22,6 +22,8 @@ import {
   X,
   ArrowRight,
   User,
+  Home,
+  Grid,
 } from 'lucide-react';
 import { MadeByFooter } from '../MadeByFooter';
 import type {
@@ -141,6 +143,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
   const [detectingGps, setDetectingGps] = useState(false);
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
   const catalogRef = React.useRef<HTMLElement | null>(null);
+  const categorySectionRef = React.useRef<HTMLElement | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [countdownText, setCountdownText] = useState('02h : 15m : 00s');
   const [requestSent, setRequestSent] = useState(false);
@@ -297,7 +300,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
   };
 
   return (
-    <div className="min-h-dvh pb-32">
+    <div className="min-h-dvh pb-36 md:pb-24 overflow-x-hidden">
       {/* Scrolling Ribbon Marquee */}
       {(storeSettings.ribbon_marquee || storeSettings.ticker_notice) && (
         <div className="bg-red-600 text-white text-[11px] font-extrabold py-1.5 overflow-hidden">
@@ -376,11 +379,14 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
 
               <Link
                 to="/orders"
-                className="btn-3d-white rounded-xl px-2.5 py-2 text-[11px] font-extrabold flex items-center gap-1"
+                className="relative btn-3d-white rounded-xl px-2 py-2 text-[11px] font-extrabold flex items-center gap-1 shrink-0"
                 title="My Orders"
               >
-                <Receipt className="w-3.5 h-3.5 text-red-600" />
-                <span className="hidden sm:inline">My Orders</span>
+                <Receipt className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                <span>Orders</span>
+                {activeOrder && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse ring-2 ring-emerald-200" />
+                )}
               </Link>
 
               <Link
@@ -609,7 +615,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
         )}
 
         {/* Category Grid */}
-        <section className="space-y-2.5">
+        <section ref={categorySectionRef} className="space-y-2.5 scroll-mt-28">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-black text-slate-900">{t.shopByCategory}</h2>
             {selectedCategory !== 'All' && (
@@ -694,7 +700,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3.5">
               {filteredProducts.map((product) => (
                 <ProductCard
                   key={product.id}
@@ -709,15 +715,15 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
         </section>
       </main>
 
-      <MadeByFooter className="mt-8" />
+      <MadeByFooter className="mt-8 pb-20 md:pb-6" />
 
       {/* Floating Cart Pill */}
       {totalCount > 0 && (
-        <div className="fixed bottom-4 left-0 right-0 z-40 px-4 flex justify-center pointer-events-none">
+        <div className="fixed bottom-[4.5rem] md:bottom-4 left-0 right-0 z-40 px-3 sm:px-4 flex justify-center pointer-events-none">
           <button
             type="button"
             onClick={() => setCheckoutOpen(true)}
-            className="pointer-events-auto w-full max-w-md btn-3d-red rounded-2xl px-4 py-3.5 flex items-center justify-between cursor-pointer"
+            className="pointer-events-auto w-full max-w-md btn-3d-red rounded-2xl px-4 py-3 flex items-center justify-between cursor-pointer shadow-lg"
           >
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
@@ -740,6 +746,55 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
           </button>
         </div>
       )}
+
+      {/* Thumb-Friendly 4-Tab Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile Navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-lg border-t border-slate-200 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(15,23,42,0.08)]"
+      >
+        <div className="grid grid-cols-4 h-16 max-w-md mx-auto">
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="flex flex-col items-center justify-center gap-0.5 text-red-600 font-extrabold text-[10px] cursor-pointer"
+          >
+            <Home className="w-5 h-5" />
+            <span>Home</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              categorySectionRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+              })
+            }
+            className="flex flex-col items-center justify-center gap-0.5 text-slate-600 hover:text-red-600 font-bold text-[10px] cursor-pointer"
+          >
+            <Grid className="w-5 h-5" />
+            <span>Categories</span>
+          </button>
+          <Link
+            to="/orders"
+            className="relative flex flex-col items-center justify-center gap-0.5 text-slate-600 hover:text-red-600 font-bold text-[10px]"
+          >
+            <div className="relative">
+              <Receipt className="w-5 h-5" />
+              {activeOrder && (
+                <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-emerald-500 animate-pulse ring-2 ring-white" />
+              )}
+            </div>
+            <span>My Orders</span>
+          </Link>
+          <Link
+            to="/profile"
+            className="flex flex-col items-center justify-center gap-0.5 text-slate-600 hover:text-red-600 font-bold text-[10px]"
+          >
+            <User className="w-5 h-5" />
+            <span>Profile</span>
+          </Link>
+        </div>
+      </nav>
 
       <CheckoutDrawer
         isOpen={checkoutOpen}
