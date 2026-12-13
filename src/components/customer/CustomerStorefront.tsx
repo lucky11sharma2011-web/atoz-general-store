@@ -77,6 +77,7 @@ interface CustomerStorefrontProps {
       outOfStockPref: OutOfStockPref;
       deliverySlot: DeliverySlot;
       emptyJarReturn: boolean;
+      idempotencyKey: string;
     }
   ) => Promise<string>;
   checkoutOpen: boolean;
@@ -247,7 +248,9 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
   const activeOrder = useMemo(
     () =>
       orders.find(
-        (o) => o.customer_id === profile.id && o.status !== 'Delivered'
+        (o) =>
+          (o.user_id === profile.id || o.customer_id === profile.id) &&
+          o.status !== 'Delivered'
       ) || null,
     [orders, profile.id]
   );
@@ -255,7 +258,9 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
   const pastOrder = useMemo(
     () =>
       orders.find(
-        (o) => o.customer_id === profile.id && o.status === 'Delivered'
+        (o) =>
+          (o.user_id === profile.id || o.customer_id === profile.id) &&
+          o.status === 'Delivered'
       ) || null,
     [orders, profile.id]
   );

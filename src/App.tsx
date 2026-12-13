@@ -5,11 +5,7 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
   DEMO_CATEGORIES,
   DEMO_COUPONS,
-  DEMO_CUSTOMER_PROFILE,
-  DEMO_INITIAL_ORDERS,
-  DEMO_OWNER_PROFILE,
   DEMO_PRODUCTS,
-  DEMO_RIDER_PROFILE,
   DEMO_STORE_SETTINGS,
 } from './data/demoData';
 import type {
@@ -26,7 +22,6 @@ import type {
   Profile,
   SavedAddress,
   StoreSettings,
-  UserRole,
 } from './types/database';
 import { AuthScreen } from './components/AuthScreen';
 import { OnboardingModal } from './components/OnboardingModal';
@@ -97,13 +92,12 @@ export function App() {
   const cachedProfile = readCachedProfile();
   const [loading, setLoading] = useState(isSupabaseConfigured && !cachedProfile);
   const [profileLoading, setProfileLoading] = useState(isSupabaseConfigured);
-  const [isDemoMode, setIsDemoMode] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(cachedProfile);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEMO_STORE_SETTINGS);
   const [categories, setCategories] = useState<Category[]>(DEMO_CATEGORIES);
   const [products, setProducts] = useState<Product[]>(DEMO_PRODUCTS);
   const [coupons, setCoupons] = useState<Coupon[]>(DEMO_COUPONS);
-  const [orders, setOrders] = useState<Order[]>(DEMO_INITIAL_ORDERS);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [cart, setCart] = useState<CartMap>(readCachedCart);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [incomingAlertOrder, setIncomingAlertOrder] = useState<Order | null>(null);
@@ -258,9 +252,21 @@ export function App() {
 
   useEffect(() => {
     const client = supabase;
-    if (!client || isDemoMode || !profileId || !profileRole) return;
+    if (!client || !profileId || !profileRole) return;
 
     const fetchInitial = async () => {
+      const ordersQuery =
+        profileRole === 'customer'
+          ? client
+              .from('orders')
+              .select('*')
+              .eq('user_id', profileId)
+              .order('created_at', { ascending: false })
+          : client
+              .from('orders')
+              .select('*')
+              .order('created_at', { ascending: false });
+
       const [settingsRes, catsRes, productsRes, couponsRes, ordersRes] =
         await Promise.all([
           client
@@ -284,19 +290,24 @@ export function App() {
             .from('coupons')
             .select('id,code,discount_type,discount_value,min_order_amount,is_active')
             .order('created_at', { ascending: false }),
-          client
-            .from('orders')
-            .select(
-              'id,customer_id,customer_name,customer_phone,delivery_address,customer_lat,customer_lng,maps_url,items,subtotal,delivery_fee,discount_amount,coupon_code,total_amount,order_profit,payment_method,payment_status,payment_screenshot_url,delivery_otp,otp_verified,empty_jar_return,rider_cash_settled,status,custom_note,out_of_stock_pref,delivery_slot,created_at'
-            )
-            .order('created_at', { ascending: false }),
+          ordersQuery,
         ]);
 
       if (settingsRes.data) setStoreSettings(settingsRes.data as StoreSettings);
       if (catsRes.data && catsRes.data.length > 0) setCategories(catsRes.data as Category[]);
       if (productsRes.data) setProducts(productsRes.data as Product[]);
       if (couponsRes.data) setCoupons(couponsRes.data as Coupon[]);
-      if (ordersRes.data) setOrders(ordersRes.data as Order[]);
+
+      if (!ordersRes.error && ordersRes.data) {
+        setOrders(ordersRes.data as Order[]);
+      } else if (profileRole === 'customer') {
+        const fallbackOrders = await client
+          .from('orders')
+          .select('*')
+          .eq('customer_id', profileId)
+          .order('created_at', { ascending: false });
+        if (fallbackOrders.data) setOrders(fallbackOrders.data as Order[]);
+      }
     };
 
     void fetchInitial();
@@ -352,13 +363,17 @@ export function App() {
         (payload) => {
           if (payload.eventType === 'INSERT' && payload.new) {
             const incoming = payload.new as Order;
-            setOrders((prev) => [incoming, ...prev]);
+            setOrders((prev) =>
+              prev.some((o) => o.id === incoming.id)
+                ? prev.map((o) => (o.id === incoming.id ? incoming : o))
+                : [incoming, ...prev]
+            );
             if (profileRole === 'owner') {
               playNewOrderChime();
               setIncomingAlertOrder(incoming);
               void sendPushNotification(
                 `New Order ₹${incoming.total_amount}`,
-                `${incoming.customer_name} • ${incoming.items.length} items`,
+                `${incoming.customer_name} • ${(incoming.items || []).length} items`,
                 '/admin-icon.svg'
               );
             }
@@ -369,7 +384,7 @@ export function App() {
             );
             if (
               profileRole === 'customer' &&
-              updated.customer_id === profileId
+              (updated.user_id === profileId || updated.customer_id === profileId)
             ) {
               void sendPushNotification(
                 `Order ${updated.status}`,
@@ -387,20 +402,11 @@ export function App() {
     return () => {
       void client.removeChannel(channel);
     };
-  }, [isDemoMode, profileId, profileRole]);
-
-  const handleEnterDemo = (role: UserRole) => {
-    setIsDemoMode(true);
-    setProfileLoading(false);
-    if (role === 'owner') setProfile(DEMO_OWNER_PROFILE);
-    else if (role === 'rider') setProfile(DEMO_RIDER_PROFILE);
-    else setProfile(DEMO_CUSTOMER_PROFILE);
-  };
+  }, [profileId, profileRole]);
 
   const handleGoogleSignInForAdmin = async () => {
     if (!supabase) return;
     localStorage.removeItem(PROFILE_CACHE_KEY);
-    setIsDemoMode(false);
     await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/admin` },
@@ -408,11 +414,11 @@ export function App() {
   };
 
   const handleSignOut = async () => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       await supabase.auth.signOut();
     }
     localStorage.removeItem(PROFILE_CACHE_KEY);
-    setIsDemoMode(false);
+    setOrders([]);
     setProfile(null);
   };
 
@@ -453,7 +459,7 @@ export function App() {
     const nextLat = lat ?? profile.lat ?? null;
     const nextLng = lng ?? profile.lng ?? null;
 
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const { error } = await supabase.from('profiles').upsert(
         {
           id: profile.id,
@@ -492,7 +498,7 @@ export function App() {
   const handleDetectLocation = async () => {
     if (!profile) throw new Error('Please sign in before placing an order.');
     const loc = await detectCurrentLocation();
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       await supabase.from('profiles').upsert(
         {
           id: profile.id,
@@ -531,7 +537,7 @@ export function App() {
     if (!profile) throw new Error('Please sign in.');
     const nextProfile: Profile = { ...profile, ...updates };
 
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const { error } = await supabase.from('profiles').upsert(
         {
           id: nextProfile.id,
@@ -558,7 +564,7 @@ export function App() {
 
   const handleSubmitProductRequest = async (query: string) => {
     if (!profile) throw new Error('Please sign in before placing an order.');
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       await supabase.from('product_requests').insert({
         customer_id: profile.id,
         customer_name: profile.full_name || profile.email,
@@ -582,12 +588,18 @@ export function App() {
       outOfStockPref: OutOfStockPref;
       deliverySlot: DeliverySlot;
       emptyJarReturn: boolean;
+      idempotencyKey: string;
     }
   ) => {
     if (!profile) throw new Error('Please sign in before placing an order.');
     if (profile.is_blocked) {
       throw new Error('Your account is currently restricted. Please contact the store.');
     }
+
+    const duplicate = orders.find(
+      (o) => o.idempotency_key && o.idempotency_key === payload.idempotencyKey
+    );
+    if (duplicate) return duplicate.id;
 
     void requestNotificationPermission();
 
@@ -603,7 +615,9 @@ export function App() {
     const orderProfit = Math.max(0, payload.subtotal - totalCost - payload.discountAmount);
 
     const newOrderPayload = {
+      user_id: profile.id,
       customer_id: profile.id,
+      idempotency_key: payload.idempotencyKey,
       customer_name: profile.full_name || profile.email.split('@')[0],
       customer_phone: profile.phone || '9876543210',
       delivery_address: payload.address,
@@ -634,7 +648,7 @@ export function App() {
 
     let createdOrderId = `ord-${Date.now()}`;
 
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const client = supabase;
       const inserted = await runSchemaResilientWrite<{ id: string }>(
         newOrderPayload as unknown as Record<string, unknown>,
@@ -647,7 +661,11 @@ export function App() {
       id: createdOrderId,
       created_at: new Date().toISOString(),
     };
-    setOrders((prev) => [localOrder, ...prev.filter((o) => o.id !== createdOrderId)]);
+    setOrders((prev) =>
+      prev.some((o) => o.id === createdOrderId)
+        ? prev.map((o) => (o.id === createdOrderId ? localOrder : o))
+        : [localOrder, ...prev]
+    );
 
     void triggerSendPush({
       type: 'NEW_ORDER',
@@ -661,7 +679,7 @@ export function App() {
 
   const handleSaveSettings = async (updates: Partial<StoreSettings>) => {
     const merged: StoreSettings = { ...storeSettings, ...updates, id: 1 };
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const client = supabase;
       const payload: Record<string, unknown> = {
         id: 1,
@@ -695,7 +713,7 @@ export function App() {
 
   const handleUpdateOrder = async (orderId: string, updates: Partial<Order>) => {
     const existingOrder = orders.find((o) => o.id === orderId);
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const client = supabase;
       await runSchemaResilientWrite(
         { ...updates, updated_at: new Date().toISOString() },
@@ -716,7 +734,7 @@ export function App() {
   };
 
   const handleDeleteOrder = async (orderId: string) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const { error } = await supabase.from('orders').delete().eq('id', orderId);
       if (error) {
         window.alert(`Failed to delete order: ${error.message}`);
@@ -737,7 +755,7 @@ export function App() {
   };
 
   const handleBlockCustomer = async (customerId: string) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       await supabase
         .from('profiles')
         .update({ is_blocked: true })
@@ -746,7 +764,7 @@ export function App() {
   };
 
   const handleAddProduct = async (product: Omit<Product, 'id'>) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const client = supabase;
       await runSchemaResilientWrite(
         product as unknown as Record<string, unknown>,
@@ -758,7 +776,7 @@ export function App() {
   };
 
   const handleBulkAddProducts = async (items: Array<Omit<Product, 'id'>>) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const { error } = await supabase.from('products').insert(items);
       if (error) throw error;
     } else {
@@ -771,7 +789,7 @@ export function App() {
   };
 
   const handleUpdateProduct = async (id: string, updates: Partial<Product>) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const client = supabase;
       await runSchemaResilientWrite(
         { ...updates, updated_at: new Date().toISOString() },
@@ -784,7 +802,7 @@ export function App() {
   };
 
   const handleDeleteProduct = async (id: string) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const { error } = await supabase.from('products').delete().eq('id', id);
       if (error) throw error;
     }
@@ -792,7 +810,7 @@ export function App() {
   };
 
   const handleAddCategory = async (cat: Omit<Category, 'id'>) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const { error } = await supabase.from('categories').insert(cat);
       if (error) throw error;
     } else {
@@ -801,7 +819,7 @@ export function App() {
   };
 
   const handleUpdateCategory = async (id: string, updates: Partial<Category>) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const { error } = await supabase.from('categories').update(updates).eq('id', id);
       if (error) throw error;
     }
@@ -813,7 +831,7 @@ export function App() {
   };
 
   const handleDeleteCategory = async (id: string) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const { error } = await supabase.from('categories').delete().eq('id', id);
       if (error) throw error;
     }
@@ -821,7 +839,7 @@ export function App() {
   };
 
   const handleAddCoupon = async (coupon: Omit<Coupon, 'id'>) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const { error } = await supabase.from('coupons').insert(coupon);
       if (error) throw error;
     } else {
@@ -830,7 +848,7 @@ export function App() {
   };
 
   const handleToggleCoupon = async (id: string, isActive: boolean) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const { error } = await supabase
         .from('coupons')
         .update({ is_active: isActive })
@@ -843,7 +861,7 @@ export function App() {
   };
 
   const handleDeleteCoupon = async (id: string) => {
-    if (supabase && !isDemoMode) {
+    if (supabase) {
       const { error } = await supabase.from('coupons').delete().eq('id', id);
       if (error) throw error;
     }
@@ -878,7 +896,7 @@ export function App() {
           path="/"
           element={
             !profile ? (
-              <AuthScreen onEnterDemo={handleEnterDemo} />
+              <AuthScreen />
             ) : (
               <>
                 <CustomerStorefront
@@ -977,7 +995,7 @@ export function App() {
         <Route
           path="/admin"
           element={
-            profileLoading && !isDemoMode ? (
+            profileLoading ? (
               <div className="min-h-dvh flex flex-col items-center justify-center gap-3">
                 <Loader2 className="w-8 h-8 text-red-600 animate-spin" />
                 <p className="text-xs font-bold text-slate-600">
@@ -989,7 +1007,6 @@ export function App() {
                 title="A to Z Store Admin"
                 subtitle="Sign in with your Shop Owner Google account to manage orders & inventory."
                 targetRole="owner"
-                onEnterDemo={handleEnterDemo}
               />
             ) : profile.role !== 'owner' ? (
               <div className="min-h-dvh flex flex-col items-center justify-center p-6 text-center">
@@ -1077,7 +1094,6 @@ export function App() {
                 title="A to Z Delivery Rider"
                 subtitle="Sign in with your Rider or Owner account to view active deliveries."
                 targetRole="rider"
-                onEnterDemo={handleEnterDemo}
               />
             ) : profile.role !== 'rider' && profile.role !== 'owner' ? (
               <Navigate to="/" replace />

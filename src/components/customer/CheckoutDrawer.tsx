@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   X,
@@ -61,6 +61,7 @@ interface CheckoutDrawerProps {
     outOfStockPref: OutOfStockPref;
     deliverySlot: DeliverySlot;
     emptyJarReturn: boolean;
+    idempotencyKey: string;
   }) => Promise<void>;
 }
 
@@ -98,6 +99,21 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
   const [emptyJarReturn, setEmptyJarReturn] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  const idempotencyKeyRef = useRef<string>(
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
+
+  useEffect(() => {
+    if (isOpen) {
+      idempotencyKeyRef.current =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+  }, [isOpen]);
 
   const subtotal = useMemo(
     () => items.reduce((sum, i) => sum + i.price * i.quantity, 0),
@@ -184,6 +200,7 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
   };
 
   const handleConfirm = async () => {
+    if (submittingRef.current || placing) return;
     if (isOutsideRadius) {
       setError(
         `Sorry, we only deliver within ${storeSettings.delivery_radius_km} km of ${storeSettings.allowed_area_name}.`
@@ -199,6 +216,7 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
       return;
     }
 
+    submittingRef.current = true;
     setError(null);
     setPlacing(true);
     try {
@@ -215,12 +233,14 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
         outOfStockPref,
         deliverySlot,
         emptyJarReturn,
+        idempotencyKey: idempotencyKeyRef.current,
       });
       setPaymentScreenshotUrl('');
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not place order.');
     } finally {
+      submittingRef.current = false;
       setPlacing(false);
     }
   };

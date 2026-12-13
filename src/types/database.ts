@@ -131,7 +131,9 @@ export interface OrderItem {
 
 export interface Order {
   id: string;
-  customer_id: string | null;
+  user_id?: string | null;
+  customer_id?: string | null;
+  idempotency_key?: string | null;
   customer_name: string;
   customer_phone: string;
   delivery_address: string;

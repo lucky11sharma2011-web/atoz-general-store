@@ -1,19 +1,17 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Store, User, AlertCircle, Zap, Bike } from 'lucide-react';
+import { ShieldCheck, AlertCircle, Zap } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { UserRole } from '../types/database';
 
 interface AuthScreenProps {
-  onEnterDemo: (role: UserRole) => void;
   title?: string;
   subtitle?: string;
   targetRole?: UserRole;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
-  onEnterDemo,
   title = 'A to Z General Store',
-  subtitle = 'Fresh groceries, dairy, snacks & essentials delivered in 15 mins.',
+  subtitle = 'Fresh groceries, dairy, snacks & essentials delivered in 15 mins (Polpol, Daltonganj).',
   targetRole = 'customer',
 }) => {
   const [loading, setLoading] = useState(false);
@@ -21,7 +19,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
   const handleGoogleSignIn = async () => {
     if (!supabase) {
-      setError('Supabase keys are not configured in .env yet. Use Demo Mode below to preview.');
+      setError('Supabase environment variables are missing. Please configure .env.');
       return;
     }
 
@@ -65,13 +63,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           <p className="text-sm text-slate-600 mt-1.5 max-w-xs">{subtitle}</p>
 
           {!isSupabaseConfigured && (
-            <div className="mt-5 w-full rounded-2xl bg-yellow-50 border border-yellow-300 p-3.5 text-left flex gap-2.5 items-start">
-              <AlertCircle className="w-4 h-4 text-yellow-700 shrink-0 mt-0.5" />
-              <div className="text-xs text-slate-700 leading-relaxed">
-                <span className="font-bold text-slate-900">Preview Mode Active:</span>{' '}
-                Add <code className="bg-yellow-200/60 px-1 rounded">VITE_SUPABASE_URL</code> and{' '}
-                <code className="bg-yellow-200/60 px-1 rounded">VITE_SUPABASE_ANON_KEY</code> in{' '}
-                <code className="bg-yellow-200/60 px-1 rounded">.env</code> for live Google Auth & Realtime DB.
+            <div className="mt-5 w-full rounded-2xl bg-red-50 border border-red-200 p-3.5 text-left flex gap-2.5 items-start">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-red-800 leading-relaxed">
+                <span className="font-bold">Supabase Not Configured:</span> Add{' '}
+                <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code>{' '}
+                in your environment.
               </div>
             </div>
           )}
@@ -113,46 +110,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               : 'Continue with Google'}
           </button>
 
-          <div className="w-full flex items-center gap-3 my-6">
-            <div className="h-px flex-1 bg-slate-200" />
-            <span className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">
-              Instant Demo Preview
-            </span>
-            <div className="h-px flex-1 bg-slate-200" />
-          </div>
-
-          {targetRole === 'owner' ? (
-            <button
-              type="button"
-              onClick={() => onEnterDemo('owner')}
-              className="w-full btn-3d-red rounded-2xl py-3.5 px-4 flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
-            >
-              <Store className="w-4 h-4" />
-              Enter Admin Demo
-            </button>
-          ) : targetRole === 'rider' ? (
-            <button
-              type="button"
-              onClick={() => onEnterDemo('rider')}
-              className="w-full btn-3d-yellow rounded-2xl py-3.5 px-4 flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
-            >
-              <Bike className="w-4 h-4" />
-              Enter Rider Demo
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onEnterDemo('customer')}
-              className="w-full btn-3d-yellow rounded-2xl py-3.5 px-4 flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
-            >
-              <User className="w-4 h-4" />
-              Explore Customer Storefront (Demo)
-            </button>
-          )}
-
           <div className="mt-6 flex items-center gap-1.5 text-[11px] text-slate-500">
             <ShieldCheck className="w-3.5 h-3.5 text-red-600" />
-            <span>Secured by Supabase Auth & Row Level Security</span>
+            <span>Secured by Supabase Auth &amp; Row Level Security</span>
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { Order, OrderStatus, Profile, StoreSettings } from '../../types/database';
 import { subscribeToWebPush } from '../../utils/pushSubscription';
+import { supabase } from '../../lib/supabase';
 
 interface CustomerOrdersPageProps {
   profile: Profile;
@@ -38,16 +39,74 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [pushMsg, setPushMsg] = useState<string | null>(null);
+  const [fetchedOrders, setFetchedOrders] = useState<Order[] | null>(null);
 
-  const myOrders = orders.filter((o) => o.customer_id === profile.id);
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+
+    let mounted = true;
+    const loadMyOrders = async () => {
+      const res = await client
+        .from('orders')
+        .select('*')
+        .eq('user_id', profile.id)
+        .order('created_at', { ascending: false });
+
+      if (!mounted) return;
+      if (!res.error && res.data) {
+        setFetchedOrders(res.data as Order[]);
+        return;
+      }
+
+      // Fallback if table uses customer_id instead of user_id
+      const fallback = await client
+        .from('orders')
+        .select('*')
+        .eq('customer_id', profile.id)
+        .order('created_at', { ascending: false });
+
+      if (mounted && !fallback.error && fallback.data) {
+        setFetchedOrders(fallback.data as Order[]);
+      }
+    };
+
+    void loadMyOrders();
+    return () => {
+      mounted = false;
+    };
+  }, [profile.id]);
+
+  // Deduplicate by order.id across live parent state & direct query
+  const myOrders = useMemo(() => {
+    const map = new Map<string, Order>();
+    const fromParent = orders.filter(
+      (o) => o.user_id === profile.id || o.customer_id === profile.id
+    );
+    for (const o of fetchedOrders || []) {
+      map.set(o.id, o);
+    }
+    for (const o of fromParent) {
+      map.set(o.id, o);
+    }
+    return Array.from(map.values()).sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }, [orders, fetchedOrders, profile.id]);
+
   const selectedOrder = id ? myOrders.find((o) => o.id === id) : null;
-
   const storePhone = storeSettings.store_phone || '9811223344';
 
   if (selectedOrder) {
-    const currentIdx = TIMELINE_STEPS.findIndex(
-      (s) => s.status === selectedOrder.status
+    const currentIdx = Math.max(
+      0,
+      TIMELINE_STEPS.findIndex((s) => s.status === selectedOrder.status)
     );
+    const items = Array.isArray(selectedOrder.items) ? selectedOrder.items : [];
+    const subtotal = selectedOrder.subtotal ?? selectedOrder.total_amount ?? 0;
+    const deliveryFee = selectedOrder.delivery_fee ?? 0;
+    const discountAmount = selectedOrder.discount_amount ?? 0;
 
     return (
       <div className="min-h-dvh pb-16 bg-[#F8FAFC]">
@@ -79,11 +138,13 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
         </header>
 
         <main className="max-w-2xl mx-auto px-4 pt-5 space-y-4">
-          {/* Lock-screen Notification Prompt */}
           <div className="rounded-2xl bg-yellow-50 border border-yellow-300 p-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
               <BellRing className="w-4 h-4 text-red-600 shrink-0" />
-              <span>{pushMsg || 'Get live lock-screen alerts when your order is packed & out!'}</span>
+              <span>
+                {pushMsg ||
+                  'Get live lock-screen alerts when your order is packed & out!'}
+              </span>
             </div>
             <button
               type="button"
@@ -142,7 +203,6 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
               })}
             </div>
 
-            {/* 4-Digit Delivery OTP for Prepaid UPI */}
             {selectedOrder.payment_method === 'UPI' &&
               selectedOrder.delivery_otp && (
                 <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 flex items-center justify-between">
@@ -165,13 +225,13 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
             </h2>
 
             <div className="space-y-2.5">
-              {selectedOrder.items.map((item) => (
+              {items.map((item, idx) => (
                 <div
-                  key={item.product_id}
+                  key={`${item.product_id}-${idx}`}
                   className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 border border-slate-100 p-2.5"
                 >
                   <img
-                    src={item.image_url}
+                    src={item.image_url || '/icon-192.svg'}
                     alt={item.name}
                     className="w-11 h-11 rounded-xl object-cover bg-white shrink-0"
                   />
@@ -193,23 +253,21 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
             <div className="border-t border-slate-200 pt-3 space-y-1.5 text-xs">
               <div className="flex justify-between text-slate-600">
                 <span>Items Subtotal</span>
-                <span>₹{selectedOrder.subtotal}</span>
+                <span>₹{subtotal}</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Delivery Fee</span>
-                <span>
-                  {selectedOrder.delivery_fee === 0
-                    ? 'FREE'
-                    : `₹${selectedOrder.delivery_fee}`}
-                </span>
+                <span>{deliveryFee === 0 ? 'FREE' : `₹${deliveryFee}`}</span>
               </div>
-              {selectedOrder.discount_amount > 0 && (
+              {discountAmount > 0 && (
                 <div className="flex justify-between text-emerald-700 font-bold">
                   <span>
                     Coupon Discount{' '}
-                    {selectedOrder.coupon_code ? `(${selectedOrder.coupon_code})` : ''}
+                    {selectedOrder.coupon_code
+                      ? `(${selectedOrder.coupon_code})`
+                      : ''}
                   </span>
-                  <span>-₹{selectedOrder.discount_amount}</span>
+                  <span>-₹{discountAmount}</span>
                 </div>
               )}
               <div className="flex justify-between font-black text-slate-900 text-sm pt-2 border-t border-slate-200">
@@ -307,7 +365,8 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
                     {order.status}
                   </span>
                   <p className="text-xs font-extrabold text-slate-900 mt-1">
-                    Order #{order.id.slice(-6).toUpperCase()} • {order.items.length} items
+                    Order #{order.id.slice(-6).toUpperCase()} •{' '}
+                    {(order.items || []).length} items
                   </p>
                   <p className="text-[11px] text-slate-500">
                     {new Date(order.created_at).toLocaleString()}
@@ -322,7 +381,9 @@ export const CustomerOrdersPage: React.FC<CustomerOrdersPageProps> = ({
               </div>
 
               <p className="text-[11px] text-slate-600 truncate">
-                {order.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}
+                {(order.items || [])
+                  .map((i) => `${i.quantity}× ${i.name}`)
+                  .join(', ')}
               </p>
             </button>
           ))

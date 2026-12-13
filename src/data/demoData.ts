@@ -1,4 +1,4 @@
-import type { Category, Coupon, Order, Product, Profile, StoreSettings } from '../types/database';
+import type { Category, Coupon, Product, StoreSettings } from '../types/database';
 
 export const DEMO_STORE_SETTINGS: StoreSettings = {
   id: 1,
@@ -6,12 +6,12 @@ export const DEMO_STORE_SETTINGS: StoreSettings = {
   store_name: 'A to Z General Store',
   logo_url: '/icon-192.svg',
   delivery_time: '15 mins',
-  banner_title: 'Fresh Essentials in 15 Mins — Daltonganj!',
+  banner_title: 'Fresh Essentials in 15 Mins — Polpol, Daltonganj!',
   banner_subtitle: 'Free delivery above ₹199 • Best local prices & Ration Combos.',
   banner_image_url: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=80',
   shop_upi_id: 'atozstore@upi',
   shop_upi_qr_url: '',
-  ticker_notice: '🎉 Free Delivery above ₹199 • 🎁 Free Gift on orders above ₹499 in Daltonganj!',
+  ticker_notice: '🎉 Free Delivery above ₹199 • 🎁 Free Gift on orders above ₹499 in Polpol, Daltonganj!',
   free_gift_above: 499,
   free_gift_title: 'Free 1L Cold Drink / Masala Pack',
   min_order_free_delivery: 199,
@@ -19,59 +19,8 @@ export const DEMO_STORE_SETTINGS: StoreSettings = {
   store_lat: 24.0419,
   store_lng: 84.0725,
   delivery_radius_km: 5,
-  allowed_area_name: 'Daltonganj',
+  allowed_area_name: 'Polpol, Daltonganj',
   store_phone: '9811223344',
-};
-
-export const DEMO_CUSTOMER_PROFILE: Profile = {
-  id: 'demo-customer-001',
-  email: 'aarav.sharma@example.com',
-  full_name: 'Aarav Sharma',
-  phone: '9876543210',
-  address: 'Station Road, Near Bus Stand, Daltonganj, Jharkhand',
-  lat: 24.0431,
-  lng: 84.0742,
-  maps_url: 'https://www.google.com/maps?q=24.0431,84.0742',
-  saved_addresses: [
-    {
-      label: 'Home',
-      address: 'Station Road, Near Bus Stand, Daltonganj, Jharkhand',
-      lat: 24.0431,
-      lng: 84.0742,
-      maps_url: 'https://www.google.com/maps?q=24.0431,84.0742',
-    },
-    {
-      label: 'Shop / Office',
-      address: 'Main Market, Redma Chowk, Daltonganj',
-      lat: 24.045,
-      lng: 84.071,
-      maps_url: 'https://www.google.com/maps?q=24.045,84.071',
-    },
-  ],
-  referral_code: 'ATOZ-AARAV',
-  is_blocked: false,
-  role: 'customer',
-};
-
-export const DEMO_OWNER_PROFILE: Profile = {
-  id: 'demo-owner-001',
-  email: 'owner@atozstore.in',
-  full_name: 'Vikram Patel (Owner)',
-  phone: '9811223344',
-  address: 'A to Z General Store, Main Market, Daltonganj',
-  lat: 24.0419,
-  lng: 84.0725,
-  maps_url: 'https://www.google.com/maps?q=24.0419,84.0725',
-  role: 'owner',
-};
-
-export const DEMO_RIDER_PROFILE: Profile = {
-  id: 'demo-rider-001',
-  email: 'rider@atozstore.in',
-  full_name: 'Raju Kumar (Rider)',
-  phone: '9811002200',
-  address: 'A to Z Dispatch Hub, Daltonganj',
-  role: 'rider',
 };
 
 export const DEMO_CATEGORIES: Category[] = [
@@ -376,57 +325,5 @@ export const DEMO_COUPONS: Coupon[] = [
     discount_value: 10,
     min_order_amount: 149,
     is_active: true,
-  },
-];
-
-export const DEMO_INITIAL_ORDERS: Order[] = [
-  {
-    id: 'ord-demo-101',
-    customer_id: 'demo-customer-001',
-    customer_name: 'Aarav Sharma',
-    customer_phone: '9876543210',
-    delivery_address: 'Station Road, Near Bus Stand, Daltonganj',
-    customer_lat: 24.0431,
-    customer_lng: 84.0742,
-    maps_url: 'https://www.google.com/maps?q=24.0431,84.0742',
-    items: [
-      {
-        product_id: 'prod-1',
-        name: 'Fresh Hybrid Tomatoes',
-        unit: '500 g',
-        price: 26,
-        cost_price: 18,
-        quantity: 2,
-        image_url: DEMO_PRODUCTS[0].image_url,
-        barcode: '8901234560011',
-      },
-      {
-        product_id: 'prod-4',
-        name: 'Amul Taaza Toned Milk',
-        unit: '1 L',
-        price: 54,
-        cost_price: 49,
-        quantity: 1,
-        image_url: DEMO_PRODUCTS[3].image_url,
-        barcode: '8901262010016',
-      },
-    ],
-    subtotal: 106,
-    delivery_fee: 25,
-    discount_amount: 0,
-    total_amount: 131,
-    order_profit: 21,
-    payment_method: 'UPI',
-    payment_status: 'Verified',
-    payment_screenshot_url: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=400&q=80',
-    delivery_otp: '4829',
-    otp_verified: false,
-    empty_jar_return: false,
-    rider_cash_settled: false,
-    status: 'Out for Delivery',
-    custom_note: 'Please ring bell softly',
-    out_of_stock_pref: 'Call me',
-    delivery_slot: 'Instant',
-    created_at: new Date(Date.now() - 8 * 60 * 1000).toISOString(),
   },
 ];
