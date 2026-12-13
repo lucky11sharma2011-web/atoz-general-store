@@ -23,6 +23,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
   const [mrp, setMrp] = useState(String(product.mrp));
   const [costPrice, setCostPrice] = useState(String(product.cost_price ?? 0));
   const [stockQty, setStockQty] = useState(String(product.stock_qty));
+  const [expiryDate, setExpiryDate] = useState(product.expiry_date || '');
   const [barcode, setBarcode] = useState(product.barcode || '');
   const [description, setDescription] = useState(product.description || '');
   const [highlights, setHighlights] = useState((product.highlights || []).join(', '));
@@ -91,6 +92,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
         cost_price: numCost,
         stock_qty: numStock,
         in_stock: numStock > 0,
+        expiry_date: expiryDate || null,
         barcode: barcode.trim() || null,
         description: description.trim(),
         highlights: highlights
@@ -264,6 +266,18 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
               type="text"
               value={barcode}
               onChange={(e) => setBarcode(e.target.value)}
+              className="w-full input-clean rounded-xl px-3 py-2 text-xs"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-bold text-slate-600">
+              Optional Expiry Date
+            </label>
+            <input
+              type="date"
+              value={expiryDate}
+              onChange={(e) => setExpiryDate(e.target.value)}
               className="w-full input-clean rounded-xl px-3 py-2 text-xs"
             />
           </div>

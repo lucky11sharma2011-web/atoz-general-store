@@ -28,6 +28,7 @@ import { InventoryManagerTab } from './InventoryManagerTab';
 import { CategoriesCouponsTab } from './CategoriesCouponsTab';
 import { BrandingLocationTab } from './BrandingLocationTab';
 import { DeliveryRiderView } from '../delivery/DeliveryRiderView';
+import { MadeByFooter } from '../MadeByFooter';
 import { InstallAppBanner } from '../InstallAppBanner';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 import {
@@ -472,6 +473,8 @@ export const OwnerAdminPanel: React.FC<OwnerAdminPanelProps> = ({
           </div>
         </div>
       )}
+
+      <MadeByFooter className="mt-8 no-print" />
     </div>
   );
 };

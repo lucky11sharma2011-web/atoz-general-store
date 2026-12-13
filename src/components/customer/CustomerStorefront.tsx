@@ -18,12 +18,12 @@ import {
   Gift,
   Languages,
   Send,
-  Share2,
   Receipt,
   X,
   ArrowRight,
   User,
 } from 'lucide-react';
+import { MadeByFooter } from '../MadeByFooter';
 import type {
   CartMap,
   Category,
@@ -298,10 +298,12 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
 
   return (
     <div className="min-h-dvh pb-32">
-      {/* Live Store Ticker Notice Bar */}
-      {storeSettings.ticker_notice && (
-        <div className="bg-red-600 text-white text-[11px] font-extrabold py-1.5 px-4 text-center truncate">
-          {storeSettings.ticker_notice}
+      {/* Scrolling Ribbon Marquee */}
+      {(storeSettings.ribbon_marquee || storeSettings.ticker_notice) && (
+        <div className="bg-red-600 text-white text-[11px] font-extrabold py-1.5 overflow-hidden">
+          <div className="animate-marquee px-4">
+            {storeSettings.ribbon_marquee || storeSettings.ticker_notice}
+          </div>
         </div>
       )}
 
@@ -324,7 +326,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
                     {storeSettings.store_name}
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-[#F8CB46] text-slate-900 text-[10px] font-extrabold whitespace-nowrap">
-                    {storeSettings.delivery_time}
+                    {storeSettings.delivery_tagline || storeSettings.delivery_time || '15 Min Delivery in Polpol'}
                   </span>
                 </div>
 
@@ -705,35 +707,9 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
             </div>
           )}
         </section>
-
-        {/* Customer Refer & Earn Card */}
-        <section className="card-3d rounded-3xl p-4 bg-gradient-to-r from-yellow-50 to-white border-yellow-300 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-black text-slate-900">
-              Refer &amp; Earn ₹50 Off!
-            </p>
-            <p className="text-[11px] text-slate-600 mt-0.5">
-              Your Referral Code:{' '}
-              <span className="font-black text-red-600">
-                {profile.referral_code || `ATOZ-${profile.id.slice(0, 5).toUpperCase()}`}
-              </span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const code =
-                profile.referral_code || `ATOZ-${profile.id.slice(0, 5).toUpperCase()}`;
-              const text = `Order groceries in 15 mins from ${storeSettings.store_name} (${storeSettings.allowed_area_name})! Use my code ${code}: ${window.location.origin}`;
-              window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
-            }}
-            className="btn-3d-red rounded-xl px-3.5 py-2 text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            Share
-          </button>
-        </section>
       </main>
+
+      <MadeByFooter className="mt-8" />
 
       {/* Floating Cart Pill */}
       {totalCount > 0 && (

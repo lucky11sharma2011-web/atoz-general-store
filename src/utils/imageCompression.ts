@@ -115,20 +115,32 @@ export async function uploadCompressedImage(
 }
 
 /**
+ * Deletes an uploaded file from any public Supabase Storage bucket by its public URL.
+ */
+export async function deleteStorageImage(
+  bucket: 'product-images' | 'payment-proofs',
+  publicUrl?: string | null
+): Promise<void> {
+  if (!supabase || !publicUrl) return;
+  const marker = `/${bucket}/`;
+  const idx = publicUrl.indexOf(marker);
+  if (idx === -1) return;
+
+  const objectPath = decodeURIComponent(
+    publicUrl.slice(idx + marker.length).split('?')[0]
+  );
+  if (!objectPath) return;
+
+  const { error } = await supabase.storage.from(bucket).remove([objectPath]);
+  if (error) {
+    console.error(`Failed to delete from ${bucket}:`, error.message);
+  }
+}
+
+/**
  * Deletes an uploaded payment screenshot from the `payment-proofs` bucket
  * once an admin verifies or rejects the payment, saving free-tier storage.
  */
 export async function deletePaymentProof(publicUrl?: string | null): Promise<void> {
-  if (!supabase || !publicUrl) return;
-  const marker = '/payment-proofs/';
-  const idx = publicUrl.indexOf(marker);
-  if (idx === -1) return;
-
-  const objectPath = decodeURIComponent(publicUrl.slice(idx + marker.length).split('?')[0]);
-  if (!objectPath) return;
-
-  const { error } = await supabase.storage.from('payment-proofs').remove([objectPath]);
-  if (error) {
-    console.error('Failed to delete payment proof from storage:', error.message);
-  }
+  await deleteStorageImage('payment-proofs', publicUrl);
 }

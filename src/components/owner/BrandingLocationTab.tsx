@@ -3,7 +3,7 @@ import { Save, Printer, Navigation, Upload, QrCode, MessageCircle, ShieldPlus, T
 import { QRCodeSVG } from 'qrcode.react';
 import type { StoreSettings } from '../../types/database';
 import { detectCurrentLocation } from '../../utils/location';
-import { uploadCompressedImage } from '../../utils/imageCompression';
+import { uploadCompressedImage, deleteStorageImage } from '../../utils/imageCompression';
 import { supabase } from '../../lib/supabase';
 
 const InteractiveMapPicker = lazy(() =>
@@ -185,9 +185,10 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
 
   const uploadBrandingFile = async (
     file: File,
-    field: 'logo_url' | 'shop_upi_qr_url'
+    field: 'logo_url' | 'shop_upi_qr_url' | 'banner_image_url'
   ) => {
-    const url = await uploadCompressedImage('product-images', `branding/${field}`, file);
+    const folder = field === 'banner_image_url' ? 'branding/banner' : `branding/${field}`;
+    const url = await uploadCompressedImage('product-images', folder, file);
     setForm((prev) => ({ ...prev, [field]: url }));
   };
 
@@ -214,7 +215,11 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
     setSavedMsg(false);
     setSaveError(null);
     try {
+      const oldBannerUrl = storeSettings.banner_image_url;
       await onSaveSettings(form);
+      if (oldBannerUrl && form.banner_image_url && oldBannerUrl !== form.banner_image_url) {
+        await deleteStorageImage('product-images', oldBannerUrl);
+      }
       setSavedMsg(true);
       setTimeout(() => setSavedMsg(false), 3000);
     } catch (err) {
@@ -291,6 +296,67 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
                   className="hidden"
                 />
               </label>
+            </div>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Home Page Delivery Tagline
+            </label>
+            <input
+              type="text"
+              value={form.delivery_tagline || ''}
+              onChange={(e) => setForm({ ...form, delivery_tagline: e.target.value })}
+              placeholder="15 Min Delivery in Polpol"
+              className="w-full input-clean rounded-xl px-3.5 py-2.5 text-xs font-bold"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Scrolling Ribbon Marquee Text
+            </label>
+            <input
+              type="text"
+              value={form.ribbon_marquee || ''}
+              onChange={(e) => setForm({ ...form, ribbon_marquee: e.target.value })}
+              placeholder="⚡ 15 Min Delivery in Polpol • Free Delivery above ₹199!"
+              className="w-full input-clean rounded-xl px-3.5 py-2.5 text-xs"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Home Promo Banner Image (auto-deletes previous image on save)
+            </label>
+            <div className="flex gap-2 items-center">
+              <input
+                type="text"
+                value={form.banner_image_url || ''}
+                onChange={(e) => setForm({ ...form, banner_image_url: e.target.value })}
+                placeholder="https://... or upload banner image"
+                className="flex-1 input-clean rounded-xl px-3.5 py-2.5 text-xs"
+              />
+              <label className="btn-3d-white rounded-xl px-3 py-2.5 text-xs font-bold flex items-center gap-1 cursor-pointer">
+                <Upload className="w-3.5 h-3.5 text-red-600" />
+                Banner
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void uploadBrandingFile(f, 'banner_image_url');
+                  }}
+                  className="hidden"
+                />
+              </label>
+              {form.banner_image_url && (
+                <img
+                  src={form.banner_image_url}
+                  alt="Banner Preview"
+                  className="w-12 h-9 rounded-lg object-cover border shrink-0"
+                />
+              )}
             </div>
           </div>
 

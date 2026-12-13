@@ -3,6 +3,7 @@ import { ShieldCheck, AlertCircle, Zap, Download } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import type { UserRole } from '../types/database';
+import { MadeByFooter } from './MadeByFooter';
 
 interface AuthScreenProps {
   title?: string;
@@ -131,6 +132,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
         </div>
       </div>
+      <MadeByFooter className="mt-6 bg-transparent border-none" />
     </div>
   );
 };

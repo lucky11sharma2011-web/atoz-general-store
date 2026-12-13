@@ -60,7 +60,14 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
+  const [selectedCatFilter, setSelectedCatFilter] = useState<string>('All');
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [listToast, setListToast] = useState<{ text: string; isError?: boolean } | null>(null);
+
+  const showToast = (text: string, isError = false) => {
+    setListToast({ text, isError });
+    setTimeout(() => setListToast(null), 3500);
+  };
 
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState(
@@ -251,14 +258,17 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
+    return products.filter((p) => {
+      const matchesCat =
+        selectedCatFilter === 'All' || p.category === selectedCatFilter;
+      const matchesSearch =
+        !q ||
         p.name.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
-        (p.barcode && p.barcode.includes(q))
-    );
-  }, [products, search]);
+        (p.barcode && p.barcode.includes(q));
+      return matchesCat && matchesSearch;
+    });
+  }, [products, search, selectedCatFilter]);
 
   const isExpiringSoon = (exp?: string | null) => {
     if (!exp) return false;
@@ -487,12 +497,15 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
           </div>
 
           <div>
+            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+              Optional Expiry Date
+            </label>
             <input
               type="date"
               value={expiryDate}
               onChange={(e) => setExpiryDate(e.target.value)}
-              title="Expiry Date"
-              className="w-full input-clean rounded-xl px-3.5 py-2.5 text-xs"
+              title="Optional Expiry Date"
+              className="w-full input-clean rounded-xl px-3.5 py-2 text-xs"
             />
           </div>
         </div>
@@ -580,8 +593,38 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
         </button>
       </form>
 
-      {/* Inventory List */}
+      {/* Inventory List with Category-Wise Filter Pills */}
       <div className="space-y-3">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          {['All', ...categories.map((c) => c.name)].map((catName) => {
+            const active = selectedCatFilter === catName;
+            return (
+              <button
+                key={catName}
+                type="button"
+                onClick={() => setSelectedCatFilter(catName)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap cursor-pointer ${
+                  active ? 'btn-3d-red' : 'btn-3d-white'
+                }`}
+              >
+                {catName}
+              </button>
+            );
+          })}
+        </div>
+
+        {listToast && (
+          <div
+            className={`rounded-2xl px-4 py-2 text-xs font-extrabold border ${
+              listToast.isError
+                ? 'bg-red-50 border-red-300 text-red-700'
+                : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+            }`}
+          >
+            {listToast.text}
+          </div>
+        )}
+
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -685,7 +728,18 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => void onDeleteProduct(product.id)}
+                    onClick={async () => {
+                      if (!window.confirm(`Delete "${product.name}" permanently?`)) return;
+                      try {
+                        await onDeleteProduct(product.id);
+                        showToast(`Deleted "${product.name}".`);
+                      } catch (err) {
+                        showToast(
+                          err instanceof Error ? err.message : 'Failed to delete product.',
+                          true
+                        );
+                      }
+                    }}
                     title="Delete Product"
                     className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
                   >

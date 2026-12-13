@@ -207,6 +207,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             )}
           </div>
 
+          {product.expiry_date && (
+            <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 inline-block px-3 py-1 rounded-xl">
+              Best Before / Expiry: {product.expiry_date}
+            </p>
+          )}
+
           {/* Loose Weight Selector */}
           {product.is_loose && (
             <div className="space-y-2.5 pt-2 border-t border-slate-100">
@@ -321,51 +327,51 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <p className="text-lg font-black text-slate-900">₹{activePrice}</p>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            {qty > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenCart();
-                  navigate('/');
-                }}
-                className="btn-3d-yellow rounded-2xl px-4 py-3 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-              >
-                <ShoppingCart className="w-4 h-4" />
-                View Cart
-              </button>
-            )}
-
+          <div className="flex items-center gap-2">
             {qty === 0 ? (
               <button
                 type="button"
                 disabled={!product.in_stock}
                 onClick={() => onAdd(cartKey)}
-                className="btn-3d-red rounded-2xl px-7 py-3 text-sm font-extrabold cursor-pointer disabled:opacity-40"
+                className="btn-3d-yellow rounded-2xl px-4 py-3 text-xs sm:text-sm font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
               >
+                <ShoppingCart className="w-4 h-4 text-red-600" />
                 {product.in_stock ? 'Add to Cart' : 'Out of Stock'}
               </button>
             ) : (
-              <div className="flex items-center gap-2 btn-3d-red rounded-2xl px-2.5 py-1.5">
+              <div className="flex items-center gap-1.5 btn-3d-yellow rounded-2xl px-2 py-1.5">
                 <button
                   type="button"
                   onClick={() => onRemove(cartKey)}
-                  className="w-7 h-7 rounded-xl bg-white/20 flex items-center justify-center cursor-pointer"
+                  className="w-7 h-7 rounded-xl bg-black/10 flex items-center justify-center cursor-pointer"
                 >
-                  <Minus className="w-4 h-4 text-white" />
+                  <Minus className="w-3.5 h-3.5 text-slate-900" />
                 </button>
-                <span className="min-w-[20px] text-center text-sm font-extrabold text-white">
+                <span className="min-w-[18px] text-center text-sm font-black text-slate-900">
                   {qty}
                 </span>
                 <button
                   type="button"
                   onClick={() => onAdd(cartKey)}
-                  className="w-7 h-7 rounded-xl bg-white/20 flex items-center justify-center cursor-pointer"
+                  className="w-7 h-7 rounded-xl bg-black/10 flex items-center justify-center cursor-pointer"
                 >
-                  <Plus className="w-4 h-4 text-white" />
+                  <Plus className="w-3.5 h-3.5 text-slate-900" />
                 </button>
               </div>
             )}
+
+            <button
+              type="button"
+              disabled={!product.in_stock}
+              onClick={() => {
+                if (qty === 0) onAdd(cartKey);
+                onOpenCart();
+                navigate('/');
+              }}
+              className="btn-3d-red rounded-2xl px-5 py-3 text-xs sm:text-sm font-black cursor-pointer disabled:opacity-40"
+            >
+              Buy Now
+            </button>
           </div>
         </div>
       </div>

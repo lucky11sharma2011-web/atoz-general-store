@@ -2,12 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import {
-  DEMO_CATEGORIES,
-  DEMO_COUPONS,
-  DEMO_PRODUCTS,
-  DEMO_STORE_SETTINGS,
-} from './data/demoData';
+import { DEFAULT_COUPONS, DEFAULT_STORE_SETTINGS } from './data/demoData';
+import { deleteStorageImage } from './utils/imageCompression';
 import type {
   CartMap,
   Category,
@@ -128,15 +124,15 @@ export function App() {
   const [profileLoading, setProfileLoading] = useState(isSupabaseConfigured);
   const [profile, setProfile] = useState<Profile | null>(cachedProfile);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(
-    cachedSettings.data || DEMO_STORE_SETTINGS
+    cachedSettings.data || DEFAULT_STORE_SETTINGS
   );
   const [categories, setCategories] = useState<Category[]>(
-    cachedCategories.data || DEMO_CATEGORIES
+    cachedCategories.data || []
   );
   const [products, setProducts] = useState<Product[]>(
-    cachedProducts.data || DEMO_PRODUCTS
+    cachedProducts.data || []
   );
-  const [coupons, setCoupons] = useState<Coupon[]>(DEMO_COUPONS);
+  const [coupons, setCoupons] = useState<Coupon[]>(DEFAULT_COUPONS);
   const [orders, setOrders] = useState<Order[]>([]);
   const [hasMoreOrders, setHasMoreOrders] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -256,7 +252,6 @@ export function App() {
           avatar_url: avatarUrl,
           phone: null,
           address: null,
-          referral_code: `ATOZ-${user.id.slice(0, 5).toUpperCase()}`,
           role: isOwnerFallback ? 'owner' : isRiderFallback ? 'rider' : 'customer',
         };
         await client.from('profiles').upsert(
@@ -338,7 +333,7 @@ export function App() {
             : client
                 .from('store_settings')
                 .select(
-                  'id,is_open,store_name,logo_url,delivery_time,banner_title,banner_subtitle,banner_image_url,shop_upi_id,shop_upi_qr_url,ticker_notice,free_gift_above,free_gift_title,min_order_free_delivery,delivery_fee,store_lat,store_lng,delivery_radius_km,allowed_area_name,store_phone'
+                  'id,is_open,store_name,logo_url,delivery_time,delivery_tagline,ribbon_marquee,banner_title,banner_subtitle,banner_image_url,shop_upi_id,shop_upi_qr_url,ticker_notice,free_gift_above,free_gift_title,min_order_free_delivery,delivery_fee,store_lat,store_lng,delivery_radius_km,allowed_area_name,store_phone'
                 )
                 .eq('id', 1)
                 .maybeSingle(),
@@ -368,7 +363,7 @@ export function App() {
         setStoreSettings(s);
         writeFreshCache(SETTINGS_CACHE_KEY, s);
       }
-      if (catsRes.data && catsRes.data.length > 0) {
+      if (catsRes.data) {
         const c = catsRes.data as Category[];
         setCategories(c);
         writeFreshCache(CATEGORIES_CACHE_KEY, c);
@@ -899,6 +894,8 @@ export function App() {
         store_name: merged.store_name,
         logo_url: merged.logo_url,
         delivery_time: merged.delivery_time,
+        delivery_tagline: merged.delivery_tagline ?? null,
+        ribbon_marquee: merged.ribbon_marquee ?? null,
         banner_title: merged.banner_title,
         banner_subtitle: merged.banner_subtitle,
         banner_image_url: merged.banner_image_url,
@@ -921,6 +918,7 @@ export function App() {
       );
     }
     setStoreSettings(merged);
+    writeFreshCache(SETTINGS_CACHE_KEY, merged);
   };
 
   const handleUpdateOrder = async (orderId: string, updates: Partial<Order>) => {
@@ -978,25 +976,48 @@ export function App() {
   const handleAddProduct = async (product: Omit<Product, 'id'>) => {
     if (supabase) {
       const client = supabase;
-      await runSchemaResilientWrite(
+      const inserted = await runSchemaResilientWrite<Product>(
         product as unknown as Record<string, unknown>,
-        (clean) => client.from('products').insert(clean)
+        (clean) => client.from('products').insert(clean).select('*').single()
       );
+      if (inserted) {
+        setProducts((prev) => {
+          const next = [inserted, ...prev.filter((p) => p.id !== inserted.id)];
+          writeFreshCache(PRODUCTS_CACHE_KEY, next);
+          return next;
+        });
+      }
     } else {
-      setProducts((prev) => [{ ...product, id: `prod-${Date.now()}` }, ...prev]);
+      setProducts((prev) => {
+        const next = [{ ...product, id: `prod-${Date.now()}` }, ...prev];
+        writeFreshCache(PRODUCTS_CACHE_KEY, next);
+        return next;
+      });
     }
   };
 
   const handleBulkAddProducts = async (items: Array<Omit<Product, 'id'>>) => {
     if (supabase) {
-      const { error } = await supabase.from('products').insert(items);
+      const { data, error } = await supabase.from('products').insert(items).select('*');
       if (error) throw error;
+      if (data) {
+        const created = data as Product[];
+        setProducts((prev) => {
+          const next = [...created, ...prev];
+          writeFreshCache(PRODUCTS_CACHE_KEY, next);
+          return next;
+        });
+      }
     } else {
       const created = items.map((item, idx) => ({
         ...item,
         id: `prod-bulk-${Date.now()}-${idx}`,
       }));
-      setProducts((prev) => [...created, ...prev]);
+      setProducts((prev) => {
+        const next = [...created, ...prev];
+        writeFreshCache(PRODUCTS_CACHE_KEY, next);
+        return next;
+      });
     }
   };
 
@@ -1008,25 +1029,58 @@ export function App() {
         (clean) => client.from('products').update(clean).eq('id', id)
       );
     }
-    setProducts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, ...updates } : p))
-    );
+    setProducts((prev) => {
+      const next = prev.map((p) => (p.id === id ? { ...p, ...updates } : p));
+      writeFreshCache(PRODUCTS_CACHE_KEY, next);
+      return next;
+    });
   };
 
   const handleDeleteProduct = async (id: string) => {
+    const target = products.find((p) => p.id === id);
     if (supabase) {
       const { error } = await supabase.from('products').delete().eq('id', id);
       if (error) throw error;
+      if (target?.image_url) {
+        await deleteStorageImage('product-images', target.image_url);
+      }
+      if (target?.image_url_2) {
+        await deleteStorageImage('product-images', target.image_url_2);
+      }
     }
-    setProducts((prev) => prev.filter((p) => p.id !== id));
+    setProducts((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      writeFreshCache(PRODUCTS_CACHE_KEY, next);
+      return next;
+    });
   };
 
   const handleAddCategory = async (cat: Omit<Category, 'id'>) => {
     if (supabase) {
-      const { error } = await supabase.from('categories').insert(cat);
+      const { data, error } = await supabase
+        .from('categories')
+        .insert(cat)
+        .select('id,name,image_url,sort_order')
+        .single();
       if (error) throw error;
+      if (data) {
+        const inserted = data as Category;
+        setCategories((prev) => {
+          const next = [...prev.filter((c) => c.id !== inserted.id), inserted].sort(
+            (a, b) => a.sort_order - b.sort_order
+          );
+          writeFreshCache(CATEGORIES_CACHE_KEY, next);
+          return next;
+        });
+      }
     } else {
-      setCategories((prev) => [...prev, { ...cat, id: `cat-${Date.now()}` }]);
+      setCategories((prev) => {
+        const next = [...prev, { ...cat, id: `cat-${Date.now()}` }].sort(
+          (a, b) => a.sort_order - b.sort_order
+        );
+        writeFreshCache(CATEGORIES_CACHE_KEY, next);
+        return next;
+      });
     }
   };
 
@@ -1035,11 +1089,13 @@ export function App() {
       const { error } = await supabase.from('categories').update(updates).eq('id', id);
       if (error) throw error;
     }
-    setCategories((prev) =>
-      prev
+    setCategories((prev) => {
+      const next = prev
         .map((c) => (c.id === id ? { ...c, ...updates } : c))
-        .sort((a, b) => a.sort_order - b.sort_order)
-    );
+        .sort((a, b) => a.sort_order - b.sort_order);
+      writeFreshCache(CATEGORIES_CACHE_KEY, next);
+      return next;
+    });
   };
 
   const handleDeleteCategory = async (id: string) => {
@@ -1047,7 +1103,11 @@ export function App() {
       const { error } = await supabase.from('categories').delete().eq('id', id);
       if (error) throw error;
     }
-    setCategories((prev) => prev.filter((c) => c.id !== id));
+    setCategories((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      writeFreshCache(CATEGORIES_CACHE_KEY, next);
+      return next;
+    });
   };
 
   const handleAddCoupon = async (coupon: Omit<Coupon, 'id'>) => {

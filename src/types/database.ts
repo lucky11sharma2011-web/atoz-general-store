@@ -33,7 +33,6 @@ export interface Profile {
   lng?: number | null;
   maps_url?: string | null;
   saved_addresses?: SavedAddress[];
-  referral_code?: string | null;
   is_blocked?: boolean;
   role: UserRole;
   created_at?: string;
@@ -46,6 +45,8 @@ export interface StoreSettings {
   store_name: string;
   logo_url: string;
   delivery_time: string;
+  delivery_tagline?: string | null;
+  ribbon_marquee?: string | null;
   banner_title: string;
   banner_subtitle: string;
   banner_image_url: string;

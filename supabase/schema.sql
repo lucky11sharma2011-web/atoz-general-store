@@ -11,7 +11,6 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   lat DOUBLE PRECISION,
   lng DOUBLE PRECISION,
   saved_addresses JSONB DEFAULT '[]'::jsonb,
-  referral_code TEXT,
   is_blocked BOOLEAN NOT NULL DEFAULT FALSE,
   role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'owner', 'rider')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -25,6 +24,8 @@ CREATE TABLE IF NOT EXISTS public.store_settings (
   store_name TEXT NOT NULL DEFAULT 'A to Z General Store',
   logo_url TEXT NOT NULL DEFAULT '/icon-192.svg',
   delivery_time TEXT NOT NULL DEFAULT '15 mins',
+  delivery_tagline TEXT NOT NULL DEFAULT '15 Min Delivery in Polpol',
+  ribbon_marquee TEXT DEFAULT 'Free Delivery above ₹199 in Polpol, Daltonganj • Fresh Groceries, Dairy & Daily Essentials!',
   banner_title TEXT NOT NULL DEFAULT 'Superfast Grocery Delivery in Daltonganj!',
   banner_subtitle TEXT NOT NULL DEFAULT 'Fresh vegetables, dairy, snacks & daily needs at your doorstep.',
   banner_image_url TEXT NOT NULL DEFAULT 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=80',
@@ -321,6 +322,9 @@ INSERT INTO storage.buckets (id, name, public) VALUES ('payment-proofs', 'paymen
 
 CREATE POLICY "Public read product-images" ON storage.objects FOR SELECT USING (bucket_id = 'product-images');
 CREATE POLICY "Owners upload product-images" ON storage.objects FOR INSERT WITH CHECK (
+  bucket_id = 'product-images' AND EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'owner')
+);
+CREATE POLICY "Owners delete product-images" ON storage.objects FOR DELETE USING (
   bucket_id = 'product-images' AND EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'owner')
 );
 
