@@ -59,9 +59,18 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   }
 
   const variants =
-    !product.is_loose && product.variants && product.variants.length > 0
+    !product.is_loose && Array.isArray(product.variants) && product.variants.length > 0
       ? product.variants
       : null;
+
+  const highlightsList: string[] = Array.isArray(product.highlights)
+    ? product.highlights.map((h) => String(h ?? '').trim()).filter(Boolean)
+    : typeof product.highlights === 'string'
+    ? String(product.highlights)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
 
   const activePrice = product.is_loose
     ? calculateLoosePrice(product, selectedGrams)
@@ -299,13 +308,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </div>
           )}
 
-          {product.highlights && product.highlights.length > 0 && (
+          {highlightsList.length > 0 && (
             <div className="pt-2 border-t border-slate-100">
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">
                 Key Highlights
               </h2>
               <ul className="space-y-1.5">
-                {product.highlights.map((h) => (
+                {highlightsList.map((h) => (
                   <li
                     key={h}
                     className="flex items-center gap-2 text-xs font-medium text-slate-700"
