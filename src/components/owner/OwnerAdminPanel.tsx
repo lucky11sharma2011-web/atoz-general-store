@@ -157,96 +157,59 @@ export const OwnerAdminPanel: React.FC<OwnerAdminPanelProps> = ({
       <InstallAppBanner appName="A2Z Admin" isAdmin />
 
       <header className="sticky top-0 z-30 glass-sticky px-4 py-3.5 mt-2 no-print">
-        <div className="max-w-5xl mx-auto space-y-3">
+        <div className="max-w-5xl mx-auto space-y-2.5">
+          {/* Row 1: A2Z Admin Badge (left) + Master Shop Open/Closed Toggle (right) */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl btn-3d-red flex items-center justify-center">
-                <Store className="w-5 h-5 text-white" />
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <div className="w-9 h-9 rounded-xl btn-3d-red flex items-center justify-center shrink-0">
+                <Store className="w-4 h-4 text-white" />
               </div>
-              <div>
-                <h1 className="text-sm font-black text-slate-900">
-                  {storeSettings.store_name} — Admin
-                </h1>
-                <p className="text-[11px] font-bold text-red-600">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="px-2 py-0.5 rounded-full bg-[#F8CB46] text-slate-900 text-[10px] font-black shrink-0">
+                    A2Z Admin
+                  </span>
+                  <h1 className="text-xs sm:text-sm font-black text-slate-900 truncate">
+                    {storeSettings.store_name}
+                  </h1>
+                </div>
+                <p className="text-[11px] font-bold text-red-600 truncate">
                   {activeOrdersCount} active{' '}
-                  {activeOrdersCount === 1 ? 'order' : 'orders'}
+                  {activeOrdersCount === 1 ? 'order' : 'orders'} •{' '}
+                  {storeSettings.is_open ? 'Shop OPEN' : 'Shop CLOSED'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {canInstall && (
-                <button
-                  type="button"
-                  onClick={() => void triggerInstall()}
-                  className="btn-3d-yellow rounded-xl px-2.5 py-2 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-red-600" />
-                  <span className="hidden sm:inline">Install App</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={playNewOrderChime}
-                title="Test Ring Chime"
-                className="btn-3d-yellow rounded-xl p-2 cursor-pointer"
-              >
-                <Volume2 className="w-4 h-4 text-red-600" />
-              </button>
-              <button
-                type="button"
-                onClick={onSignOut}
-                title="Logout"
-                className="btn-3d-white rounded-xl p-2 cursor-pointer"
-              >
-                <LogOut className="w-4 h-4 text-red-600" />
-              </button>
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-extrabold text-slate-900">
-              Shop Status:{' '}
+            <div className="flex items-center gap-2 shrink-0">
               <span
-                className={storeSettings.is_open ? 'text-emerald-700' : 'text-red-600'}
+                className={`text-[11px] font-black px-2 py-1 rounded-lg ${
+                  storeSettings.is_open
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-red-50 text-red-600'
+                }`}
               >
-                {storeSettings.is_open
-                  ? 'OPEN (Instant Delivery)'
-                  : 'CLOSED (Morning Pre-Orders)'}
+                {storeSettings.is_open ? 'OPEN' : 'CLOSED'}
               </span>
-            </p>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  const res = await subscribeToWebPush(ownerId, 'owner');
-                  setPushStatus(res.message);
-                }}
-                className="btn-3d-yellow rounded-xl px-3 py-1.5 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
-              >
-                <BellRing className="w-3.5 h-3.5 text-red-600" />
-                {pushStatus ? pushStatus : 'Enable Lock-Screen Order Alerts'}
-              </button>
-
               <button
                 type="button"
                 role="switch"
                 aria-checked={storeSettings.is_open}
                 onClick={() => void onToggleStoreOpen(!storeSettings.is_open)}
-                className={`w-14 h-8 rounded-full p-1 transition-colors cursor-pointer ${
+                className={`w-12 h-7 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
                   storeSettings.is_open ? 'bg-emerald-500' : 'bg-red-500'
                 }`}
               >
                 <div
                   className={`w-6 h-6 rounded-full bg-white shadow-md transition-transform ${
-                    storeSettings.is_open ? 'translate-x-6' : 'translate-x-0'
+                    storeSettings.is_open ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </button>
             </div>
           </div>
 
+          {/* Row 2: Horizontally Scrollable Action Bar & Admin Tabs */}
           <div className="flex overflow-x-auto no-scrollbar gap-2 pb-0.5">
             <button
               type="button"
@@ -300,7 +263,50 @@ export const OwnerAdminPanel: React.FC<OwnerAdminPanelProps> = ({
               }`}
             >
               <Palette className="w-3.5 h-3.5 shrink-0" />
-              <span>Store &amp; QR</span>
+              <span>Settings</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await subscribeToWebPush(ownerId, 'owner');
+                setPushStatus(res.message);
+              }}
+              className="btn-3d-yellow rounded-xl px-3 py-2 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <BellRing className="w-3.5 h-3.5 text-red-600 shrink-0" />
+              <span>{pushStatus ? pushStatus : 'Enable Alerts'}</span>
+            </button>
+
+            {canInstall && (
+              <button
+                type="button"
+                onClick={() => void triggerInstall()}
+                className="btn-3d-yellow rounded-xl px-3 py-2 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                <span>Install App</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={playNewOrderChime}
+              title="Test Ring Chime"
+              className="btn-3d-white rounded-xl px-3 py-2 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Volume2 className="w-3.5 h-3.5 text-red-600 shrink-0" />
+              <span>Chime</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onSignOut}
+              title="Switch Account / Logout"
+              className="btn-3d-white rounded-xl px-3 py-2 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5 text-red-600 shrink-0" />
+              <span>Switch Account</span>
             </button>
           </div>
         </div>

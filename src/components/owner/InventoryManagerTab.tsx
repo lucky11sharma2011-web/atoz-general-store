@@ -215,8 +215,11 @@ export const InventoryManagerTab: React.FC<InventoryManagerTabProps> = ({
       setPricePerUnit('');
       setImageUrl('');
       setImageUrl2('');
+      showToast('Product added & synced live!');
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Failed to add product.');
+      const msg = err instanceof Error ? err.message : 'Failed to add product.';
+      setFormError(msg);
+      showToast(msg, true);
     } finally {
       setSubmitting(false);
     }

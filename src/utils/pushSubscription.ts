@@ -31,39 +31,51 @@ export async function subscribeToWebPush(
     return { ok: false, message: 'Web Push is not supported on this browser.' };
   }
 
-  const permission = await Notification.requestPermission();
-  if (permission !== 'granted') {
-    return { ok: false, message: 'Notification permission was denied.' };
-  }
-
-  const registration = await navigator.serviceWorker.ready;
-  let subscription = await registration.pushManager.getSubscription();
-
-  if (!subscription) {
-    const applicationServerKey = urlBase64ToUint8Array(vapidPublicKey);
-    subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: applicationServerKey.buffer as ArrayBuffer,
-    });
-  }
-
-  if (supabase) {
-    const { error } = await supabase.from('push_subscriptions').upsert(
-      {
-        user_id: userId,
-        role,
-        endpoint: subscription.endpoint,
-        subscription: subscription.toJSON(),
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'endpoint' }
-    );
-    if (error) {
-      return { ok: false, message: error.message };
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      return { ok: false, message: 'Notification permission was denied.' };
     }
-  }
 
-  return { ok: true, message: 'Lock-screen alerts enabled!' };
+    let registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) {
+      registration = await navigator.serviceWorker.register('/sw.js');
+    }
+    registration = await navigator.serviceWorker.ready;
+
+    let subscription = await registration.pushManager.getSubscription();
+
+    if (!subscription) {
+      const applicationServerKey = urlBase64ToUint8Array(vapidPublicKey);
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: applicationServerKey.buffer as ArrayBuffer,
+      });
+    }
+
+    if (supabase) {
+      const { error } = await supabase.from('push_subscriptions').upsert(
+        {
+          user_id: userId,
+          role,
+          endpoint: subscription.endpoint,
+          subscription: subscription.toJSON(),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'endpoint' }
+      );
+      if (error) {
+        return { ok: false, message: error.message };
+      }
+    }
+
+    return { ok: true, message: 'Lock-screen alerts enabled!' };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Failed to enable push alerts.',
+    };
+  }
 }
 
 /**

@@ -314,29 +314,28 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
       <InstallAppBanner appName={storeSettings.store_name} />
 
       {/* Sticky Blinkit-Style Header */}
-      <header className="sticky top-0 z-30 glass-sticky px-4 pt-3 pb-3.5 mt-1">
-        <div className="max-w-5xl mx-auto space-y-3">
+      <header className="sticky top-0 z-30 glass-sticky px-3 sm:px-4 pt-2.5 pb-3 mt-1">
+        <div className="max-w-5xl mx-auto space-y-2.5">
+          {/* Row 1: Logo + Store Name (left) & Compact Action Buttons (right) */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <img
                 src={storeSettings.logo_url || '/icon-192.svg'}
                 alt={storeSettings.store_name}
-                className="w-10 h-10 rounded-xl object-cover border border-yellow-400 bg-[#F8CB46] shrink-0 shadow-sm"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-yellow-400 bg-[#F8CB46] shrink-0 shadow-sm"
               />
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm sm:text-base font-black text-slate-900 truncate">
-                    {storeSettings.store_name}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#F8CB46] text-slate-900 text-[10px] font-extrabold whitespace-nowrap">
-                    {storeSettings.delivery_tagline || storeSettings.delivery_time || '15 Min Delivery in Polpol'}
-                  </span>
-                </div>
+              <div className="min-w-0 flex-1">
+                <span className="block text-xs sm:text-base font-black text-slate-900 truncate max-w-[140px] sm:max-w-xs">
+                  {storeSettings.store_name}
+                </span>
 
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-600 mt-0.5">
+                <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-slate-600 mt-0.5 min-w-0">
                   <MapPin className="w-3 h-3 text-red-600 shrink-0" />
-                  <span className="truncate max-w-[140px] sm:max-w-xs font-medium">
-                    {profile.address || 'Set delivery location'}
+                  <span className="truncate font-medium">
+                    {profile.address ||
+                      storeSettings.delivery_tagline ||
+                      storeSettings.delivery_time ||
+                      '15 Min Delivery in Polpol'}
                   </span>
                   <button
                     type="button"
@@ -360,26 +359,16 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
                 <button
                   type="button"
                   onClick={() => void triggerInstall()}
-                  className="btn-3d-yellow rounded-xl px-2.5 py-2 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
+                  className="hidden sm:flex btn-3d-yellow rounded-xl px-2.5 py-2 text-[11px] font-extrabold items-center gap-1 cursor-pointer shrink-0"
                 >
                   <Download className="w-3.5 h-3.5 text-red-600" />
-                  <span className="hidden sm:inline">Install App</span>
+                  <span>Install</span>
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => setLang((l) => (l === 'en' ? 'hi' : 'en'))}
-                className="btn-3d-white rounded-xl px-2.5 py-2 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
-                title="Switch Language"
-              >
-                <Languages className="w-3.5 h-3.5 text-red-600" />
-                {lang === 'en' ? 'हिंदी' : 'EN'}
-              </button>
-
               <Link
                 to="/orders"
-                className="relative btn-3d-white rounded-xl px-2 py-2 text-[11px] font-extrabold flex items-center gap-1 shrink-0"
+                className="relative btn-3d-white rounded-xl px-2 py-1.5 text-[11px] font-extrabold flex items-center gap-1 shrink-0"
                 title="My Orders"
               >
                 <Receipt className="w-3.5 h-3.5 text-red-600 shrink-0" />
@@ -389,9 +378,19 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
                 )}
               </Link>
 
+              <button
+                type="button"
+                onClick={() => setLang((l) => (l === 'en' ? 'hi' : 'en'))}
+                className="btn-3d-white rounded-xl px-2 py-1.5 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
+                title="Switch Language"
+              >
+                <Languages className="w-3.5 h-3.5 text-red-600" />
+                <span>{lang === 'en' ? 'हिंदी' : 'EN'}</span>
+              </button>
+
               <Link
                 to="/profile"
-                className="btn-3d-white rounded-xl p-1.5 flex items-center"
+                className="btn-3d-white rounded-xl p-1 flex items-center shrink-0"
                 title="My Profile & Saved Addresses"
               >
                 {profile.avatar_url ? (
@@ -401,7 +400,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
                     className="w-6 h-6 rounded-full object-cover"
                   />
                 ) : (
-                  <User className="w-4 h-4 text-red-600" />
+                  <User className="w-4 h-4 text-red-600 m-0.5" />
                 )}
               </Link>
 
@@ -409,14 +408,14 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
                 type="button"
                 onClick={onSignOut}
                 title="Logout"
-                className="btn-3d-white rounded-xl p-2 cursor-pointer"
+                className="btn-3d-white rounded-xl p-1.5 cursor-pointer shrink-0"
               >
                 <LogOut className="w-3.5 h-3.5 text-red-600" />
               </button>
             </div>
           </div>
 
-          {/* Rounded Live Search Bar + Clear X + Mic + Right-Arrow Search Button (→) */}
+          {/* Row 2: Full-width Rounded Live Search Bar + Clear X + Mic + Right-Arrow Search Button (→) */}
           <form
             onSubmit={(e) => {
               e.preventDefault();

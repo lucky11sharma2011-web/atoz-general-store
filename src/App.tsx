@@ -308,10 +308,6 @@ export function App() {
     if (!client || !profileId || !profileRole) return;
 
     const fetchInitial = async () => {
-      const settingsFresh = readFreshCache<StoreSettings>(SETTINGS_CACHE_KEY).isFresh;
-      const catsFresh = readFreshCache<Category[]>(CATEGORIES_CACHE_KEY).isFresh;
-      const productsFresh = readFreshCache<Product[]>(PRODUCTS_CACHE_KEY).isFresh;
-
       const ordersQuery =
         profileRole === 'customer'
           ? client
@@ -328,29 +324,23 @@ export function App() {
 
       const [settingsRes, catsRes, productsRes, couponsRes, ordersRes] =
         await Promise.all([
-          settingsFresh && profileRole === 'customer'
-            ? Promise.resolve({ data: null })
-            : client
-                .from('store_settings')
-                .select(
-                  'id,is_open,store_name,logo_url,delivery_time,delivery_tagline,ribbon_marquee,banner_title,banner_subtitle,banner_image_url,shop_upi_id,shop_upi_qr_url,ticker_notice,free_gift_above,free_gift_title,min_order_free_delivery,delivery_fee,store_lat,store_lng,delivery_radius_km,allowed_area_name,store_phone'
-                )
-                .eq('id', 1)
-                .maybeSingle(),
-          catsFresh && profileRole === 'customer'
-            ? Promise.resolve({ data: null })
-            : client
-                .from('categories')
-                .select('id,name,image_url,sort_order')
-                .order('sort_order', { ascending: true }),
-          productsFresh && profileRole === 'customer'
-            ? Promise.resolve({ data: null })
-            : client
-                .from('products')
-                .select(
-                  'id,category,name,unit,price,mrp,cost_price,image_url,image_url_2,in_stock,stock_qty,description,highlights,keywords,variants,is_flash_deal,flash_deal_ends_at,is_ration_combo,bulk_min_qty,bulk_price,expiry_date,barcode,is_loose,price_per_unit,weight_rate_unit'
-                )
-                .order('created_at', { ascending: false }),
+          client
+            .from('store_settings')
+            .select(
+              'id,is_open,store_name,logo_url,delivery_time,delivery_tagline,ribbon_marquee,banner_title,banner_subtitle,banner_image_url,shop_upi_id,shop_upi_qr_url,ticker_notice,free_gift_above,free_gift_title,min_order_free_delivery,delivery_fee,store_lat,store_lng,delivery_radius_km,allowed_area_name,store_phone'
+            )
+            .eq('id', 1)
+            .maybeSingle(),
+          client
+            .from('categories')
+            .select('id,name,image_url,sort_order')
+            .order('sort_order', { ascending: true }),
+          client
+            .from('products')
+            .select(
+              'id,category,name,unit,price,mrp,cost_price,image_url,image_url_2,in_stock,stock_qty,description,highlights,keywords,variants,is_flash_deal,flash_deal_ends_at,is_ration_combo,bulk_min_qty,bulk_price,expiry_date,barcode,is_loose,price_per_unit,weight_rate_unit'
+            )
+            .order('created_at', { ascending: false }),
           client
             .from('coupons')
             .select('id,code,discount_type,discount_value,min_order_amount,is_active')
@@ -477,8 +467,9 @@ export function App() {
           { event: '*', schema: 'public', table: 'products' },
           (payload) => {
             if (payload.eventType === 'INSERT' && payload.new) {
+              const incoming = payload.new as Product;
               setProducts((prev) => {
-                const next = [payload.new as Product, ...prev];
+                const next = [incoming, ...prev.filter((p) => p.id !== incoming.id)];
                 writeFreshCache(PRODUCTS_CACHE_KEY, next);
                 return next;
               });
@@ -977,10 +968,16 @@ export function App() {
   };
 
   const handleAddProduct = async (product: Omit<Product, 'id'>) => {
+    const sanitized: Omit<Product, 'id'> = {
+      ...product,
+      expiry_date: product.expiry_date ? product.expiry_date : null,
+      barcode: product.barcode?.trim() ? product.barcode.trim() : null,
+      image_url_2: product.image_url_2?.trim() ? product.image_url_2.trim() : null,
+    };
     if (supabase) {
       const client = supabase;
       const inserted = await runSchemaResilientWrite<Product>(
-        product as unknown as Record<string, unknown>,
+        sanitized as unknown as Record<string, unknown>,
         (clean) => client.from('products').insert(clean).select('*').single()
       );
       if (inserted) {
@@ -992,7 +989,7 @@ export function App() {
       }
     } else {
       setProducts((prev) => {
-        const next = [{ ...product, id: `prod-${Date.now()}` }, ...prev];
+        const next = [{ ...sanitized, id: `prod-${Date.now()}` }, ...prev];
         writeFreshCache(PRODUCTS_CACHE_KEY, next);
         return next;
       });
@@ -1025,15 +1022,27 @@ export function App() {
   };
 
   const handleUpdateProduct = async (id: string, updates: Partial<Product>) => {
+    const sanitizedUpdates: Partial<Product> = {
+      ...updates,
+      ...(updates.expiry_date !== undefined
+        ? { expiry_date: updates.expiry_date ? updates.expiry_date : null }
+        : {}),
+      ...(updates.barcode !== undefined
+        ? { barcode: updates.barcode?.trim() ? updates.barcode.trim() : null }
+        : {}),
+      ...(updates.image_url_2 !== undefined
+        ? { image_url_2: updates.image_url_2?.trim() ? updates.image_url_2.trim() : null }
+        : {}),
+    };
     if (supabase) {
       const client = supabase;
       await runSchemaResilientWrite(
-        { ...updates, updated_at: new Date().toISOString() },
+        { ...sanitizedUpdates, updated_at: new Date().toISOString() },
         (clean) => client.from('products').update(clean).eq('id', id)
       );
     }
     setProducts((prev) => {
-      const next = prev.map((p) => (p.id === id ? { ...p, ...updates } : p));
+      const next = prev.map((p) => (p.id === id ? { ...p, ...sanitizedUpdates } : p));
       writeFreshCache(PRODUCTS_CACHE_KEY, next);
       return next;
     });

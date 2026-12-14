@@ -10,34 +10,88 @@ interface EditProductModalProps {
   onSave: (id: string, updates: Partial<Product>) => Promise<void>;
 }
 
-export const EditProductModal: React.FC<EditProductModalProps> = ({
+function toCommaString(val: unknown): string {
+  if (Array.isArray(val)) {
+    return val
+      .map((item) => String(item ?? '').trim())
+      .filter(Boolean)
+      .join(', ');
+  }
+  if (typeof val === 'string') return val;
+  return '';
+}
+
+class EditModalErrorBoundary extends React.Component<
+  { onClose: () => void; children: React.ReactNode },
+  { hasError: boolean; errorMessage: string }
+> {
+  constructor(props: { onClose: () => void; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error: unknown) {
+    return {
+      hasError: true,
+      errorMessage: error instanceof Error ? error.message : 'Unable to open product editor.',
+    };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm glass-modal rounded-3xl p-5 space-y-3 text-center">
+            <h3 className="text-sm font-black text-red-600">Could Not Open Editor</h3>
+            <p className="text-xs text-slate-600">{this.state.errorMessage}</p>
+            <button
+              type="button"
+              onClick={this.props.onClose}
+              className="w-full btn-3d-yellow rounded-xl py-2.5 text-xs font-extrabold cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const EditProductModalInner: React.FC<EditProductModalProps> = ({
   product,
   categories,
   onClose,
   onSave,
 }) => {
-  const [name, setName] = useState(product.name);
-  const [category, setCategory] = useState(product.category);
-  const [unit, setUnit] = useState(product.unit);
-  const [price, setPrice] = useState(String(product.price));
-  const [mrp, setMrp] = useState(String(product.mrp));
+  const safeCategories = Array.isArray(categories) ? categories : [];
+  const [name, setName] = useState(product.name || '');
+  const [category, setCategory] = useState(
+    product.category || safeCategories[0]?.name || ''
+  );
+  const [unit, setUnit] = useState(product.unit || '');
+  const [price, setPrice] = useState(String(product.price ?? 0));
+  const [mrp, setMrp] = useState(String(product.mrp ?? product.price ?? 0));
   const [costPrice, setCostPrice] = useState(String(product.cost_price ?? 0));
-  const [stockQty, setStockQty] = useState(String(product.stock_qty));
-  const [expiryDate, setExpiryDate] = useState(product.expiry_date || '');
+  const [stockQty, setStockQty] = useState(String(product.stock_qty ?? 0));
+  const [expiryDate, setExpiryDate] = useState(
+    product.expiry_date ? String(product.expiry_date).slice(0, 10) : ''
+  );
   const [barcode, setBarcode] = useState(product.barcode || '');
   const [description, setDescription] = useState(product.description || '');
-  const [highlights, setHighlights] = useState((product.highlights || []).join(', '));
-  const [keywords, setKeywords] = useState((product.keywords || []).join(', '));
+  const [highlights, setHighlights] = useState(toCommaString(product.highlights));
+  const [keywords, setKeywords] = useState(toCommaString(product.keywords));
   const [isLoose, setIsLoose] = useState(Boolean(product.is_loose));
   const [pricePerUnit, setPricePerUnit] = useState(
-    String(product.price_per_unit ?? product.price)
+    String(product.price_per_unit ?? product.price ?? 0)
   );
   const [weightRateUnit, setWeightRateUnit] = useState<'kg' | '100g'>(
-    product.weight_rate_unit || 'kg'
+    product.weight_rate_unit === '100g' ? '100g' : 'kg'
   );
   const [isFlashDeal, setIsFlashDeal] = useState(Boolean(product.is_flash_deal));
   const [isRationCombo, setIsRationCombo] = useState(Boolean(product.is_ration_combo));
-  const [imageUrl1, setImageUrl1] = useState(product.image_url);
+  const [imageUrl1, setImageUrl1] = useState(product.image_url || '');
   const [imageUrl2, setImageUrl2] = useState(product.image_url_2 || '');
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -154,7 +208,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
               onChange={(e) => setCategory(e.target.value)}
               className="w-full input-clean rounded-xl px-3 py-2 text-xs font-bold"
             >
-              {categories.map((c) => (
+              {safeCategories.map((c) => (
                 <option key={c.id} value={c.name}>
                   {c.name}
                 </option>
@@ -428,3 +482,9 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
     </div>
   );
 };
+
+export const EditProductModal: React.FC<EditProductModalProps> = (props) => (
+  <EditModalErrorBoundary onClose={props.onClose}>
+    <EditProductModalInner {...props} />
+  </EditModalErrorBoundary>
+);
