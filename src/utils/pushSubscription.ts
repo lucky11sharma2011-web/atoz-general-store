@@ -60,7 +60,6 @@ export async function subscribeToWebPush(
           role,
           endpoint: subscription.endpoint,
           subscription: subscription.toJSON(),
-          updated_at: new Date().toISOString(),
         },
         { onConflict: 'endpoint' }
       );
