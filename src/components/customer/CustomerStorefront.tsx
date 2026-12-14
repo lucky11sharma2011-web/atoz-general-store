@@ -274,14 +274,17 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
       // Never hide search results behind a category tab when user is searching
       const matchesCat =
         q !== '' || selectedCategory === 'All' || p.category === selectedCategory;
-      const matchesKeywords =
-        p.keywords?.some((kw) => kw.toLowerCase().includes(q)) || false;
+      const matchesKeywords = Array.isArray(p.keywords)
+        ? p.keywords.some((kw) => String(kw || '').toLowerCase().includes(q))
+        : typeof p.keywords === 'string'
+        ? String(p.keywords).toLowerCase().includes(q)
+        : false;
       const matchesQuery =
         !q ||
-        p.name.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q) ||
-        p.unit.toLowerCase().includes(q) ||
-        (p.description?.toLowerCase().includes(q) ?? false) ||
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q) ||
+        (p.unit || '').toLowerCase().includes(q) ||
+        (p.description ? String(p.description).toLowerCase().includes(q) : false) ||
         matchesKeywords;
       return matchesCat && matchesQuery;
     });
@@ -592,7 +595,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
         )}
 
         {/* One-Tap Order Again */}
-        {pastOrder && (
+        {pastOrder && Array.isArray(pastOrder.items) && pastOrder.items.length > 0 && (
           <section className="card-3d rounded-2xl p-3.5 bg-white flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
