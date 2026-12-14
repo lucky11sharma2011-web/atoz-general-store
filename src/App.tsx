@@ -22,6 +22,7 @@ import type {
 import { AuthScreen } from './components/AuthScreen';
 import { OnboardingModal } from './components/OnboardingModal';
 import { CustomerStorefront } from './components/customer/CustomerStorefront';
+import { StudioWatermarkBackground } from './components/StudioWatermarkBackground';
 import { detectCurrentLocation } from './utils/location';
 import {
   playNewOrderChime,
@@ -1175,6 +1176,7 @@ export function App() {
   return (
     <BrowserRouter>
       <div className="store-bg" />
+      <StudioWatermarkBackground />
       <Suspense
         fallback={
           <div className="min-h-dvh flex flex-col items-center justify-center gap-3">
