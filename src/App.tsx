@@ -1280,7 +1280,7 @@ export function App() {
 
         <Route
           path="/order-success/:id"
-          element={<OrderSuccessPage orders={orders} />}
+          element={<OrderSuccessPage orders={orders} storeSettings={storeSettings} />}
         />
 
         <Route

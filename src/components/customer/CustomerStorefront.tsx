@@ -526,7 +526,12 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
                 {storeSettings.delivery_time} • {storeSettings.allowed_area_name}
               </span>
               <h1 className="text-xl sm:text-2xl font-black text-slate-900 leading-tight">
-                {storeSettings.banner_title}
+                {storeSettings.banner_title ===
+                  'Fresh Essentials in 15 Mins — Daltonganj!' &&
+                storeSettings.allowed_area_name &&
+                storeSettings.allowed_area_name !== 'Daltonganj'
+                  ? `Fresh Essentials in 15 Mins — ${storeSettings.allowed_area_name}!`
+                  : storeSettings.banner_title}
               </h1>
               <p className="text-xs sm:text-sm text-slate-800 font-medium">
                 {storeSettings.banner_subtitle}

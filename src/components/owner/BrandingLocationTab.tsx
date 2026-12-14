@@ -325,6 +325,32 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
             />
           </div>
 
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Home Promo Banner Title
+            </label>
+            <input
+              type="text"
+              value={form.banner_title || ''}
+              onChange={(e) => setForm({ ...form, banner_title: e.target.value })}
+              placeholder="Fresh Essentials in 15 Mins — Polpol!"
+              className="w-full input-clean rounded-xl px-3.5 py-2.5 text-xs font-bold"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Home Promo Banner Subtitle
+            </label>
+            <input
+              type="text"
+              value={form.banner_subtitle || ''}
+              onChange={(e) => setForm({ ...form, banner_subtitle: e.target.value })}
+              placeholder="Free delivery above ₹199 • Best local prices & Ration Combos."
+              className="w-full input-clean rounded-xl px-3.5 py-2.5 text-xs"
+            />
+          </div>
+
           <div className="sm:col-span-2">
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
               Home Promo Banner Image (auto-deletes previous image on save)

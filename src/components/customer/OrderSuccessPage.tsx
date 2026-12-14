@@ -1,10 +1,11 @@
 import React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, ShieldCheck, Bike, ArrowRight, ShoppingBag } from 'lucide-react';
-import type { Order } from '../../types/database';
+import type { Order, StoreSettings } from '../../types/database';
 
 interface OrderSuccessPageProps {
   orders: Order[];
+  storeSettings?: StoreSettings;
 }
 
 const CONFETTI_COLORS = [
@@ -16,10 +17,14 @@ const CONFETTI_COLORS = [
   'bg-emerald-400',
 ];
 
-export const OrderSuccessPage: React.FC<OrderSuccessPageProps> = ({ orders }) => {
+export const OrderSuccessPage: React.FC<OrderSuccessPageProps> = ({
+  orders,
+  storeSettings,
+}) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const order = orders.find((o) => o.id === id);
+  const areaName = storeSettings?.allowed_area_name || 'Polpol';
 
   return (
     <div className="min-h-dvh flex flex-col items-center justify-center px-4 py-10 relative overflow-hidden">
@@ -53,10 +58,10 @@ export const OrderSuccessPage: React.FC<OrderSuccessPageProps> = ({ orders }) =>
             ORDER CONFIRMED!
           </span>
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 leading-snug">
-            A to Z General Store — Sab Kuch Milega, 15 Minute Mein Ghar Pahuchega!
+            {storeSettings?.store_name || 'A to Z General Store'} — Sab Kuch Milega, 15 Minute Mein Ghar Pahuchega!
           </h1>
           <p className="text-xs text-slate-600 font-medium">
-            Thank you for shopping with us in Daltonganj. Our team is packing your basket now!
+            Thank you for shopping with us in {areaName}. Our team is packing your basket now!
           </p>
         </div>
 
@@ -71,7 +76,8 @@ export const OrderSuccessPage: React.FC<OrderSuccessPageProps> = ({ orders }) =>
             <div className="flex justify-between">
               <span className="text-slate-500 font-bold">Total Amount</span>
               <span className="font-black text-red-600 text-sm">
-                ₹{order.total_amount} ({order.payment_method})
+                ₹{order.total_amount}
+                {order.payment_method ? ` (${order.payment_method})` : ''}
               </span>
             </div>
             {order.payment_method === 'UPI' && order.delivery_otp && (
