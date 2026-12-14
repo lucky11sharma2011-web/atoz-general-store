@@ -326,24 +326,20 @@ export function App() {
         await Promise.all([
           client
             .from('store_settings')
-            .select(
-              'id,is_open,store_name,logo_url,delivery_time,delivery_tagline,ribbon_marquee,banner_title,banner_subtitle,banner_image_url,shop_upi_id,shop_upi_qr_url,ticker_notice,free_gift_above,free_gift_title,min_order_free_delivery,delivery_fee,store_lat,store_lng,delivery_radius_km,allowed_area_name,store_phone'
-            )
+            .select('*')
             .eq('id', 1)
             .maybeSingle(),
           client
             .from('categories')
-            .select('id,name,image_url,sort_order')
+            .select('*')
             .order('sort_order', { ascending: true }),
           client
             .from('products')
-            .select(
-              'id,category,name,unit,price,mrp,cost_price,image_url,image_url_2,in_stock,stock_qty,description,highlights,keywords,variants,is_flash_deal,flash_deal_ends_at,is_ration_combo,bulk_min_qty,bulk_price,expiry_date,barcode,is_loose,price_per_unit,weight_rate_unit'
-            )
+            .select('*')
             .order('created_at', { ascending: false }),
           client
             .from('coupons')
-            .select('id,code,discount_type,discount_value,min_order_amount,is_active')
+            .select('*')
             .order('created_at', { ascending: false }),
           ordersQuery,
         ]);
@@ -407,20 +403,18 @@ export function App() {
 
     const isOrdersRoute =
       typeof window !== 'undefined' && window.location.pathname.startsWith('/orders');
-    const shouldSubscribe =
+    const listenOrders =
       profileRole === 'owner' ||
       profileRole === 'rider' ||
       hasActiveCustomerOrder ||
       isOrdersRoute;
-
-    if (!shouldSubscribe) return;
 
     let activeChannel: ReturnType<typeof client.channel> | null = null;
     let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
 
     const connectChannel = () => {
       if (activeChannel) return;
-      const ch = client
+      let ch = client
         .channel('store-live-channel')
         .on(
           'postgres_changes',
@@ -438,8 +432,11 @@ export function App() {
           { event: '*', schema: 'public', table: 'categories' },
           (payload) => {
             if (payload.eventType === 'INSERT' && payload.new) {
+              const incoming = payload.new as Category;
               setCategories((prev) => {
-                const next = [...prev, payload.new as Category];
+                const next = [...prev.filter((c) => c.id !== incoming.id), incoming].sort(
+                  (a, b) => a.sort_order - b.sort_order
+                );
                 writeFreshCache(CATEGORIES_CACHE_KEY, next);
                 return next;
               });
@@ -489,8 +486,10 @@ export function App() {
               });
             }
           }
-        )
-        .on(
+        );
+
+      if (listenOrders) {
+        ch = ch.on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'orders' },
           (payload) => {
@@ -532,9 +531,10 @@ export function App() {
               setOrders((prev) => prev.filter((o) => o.id !== delId));
             }
           }
-        )
-        .subscribe();
+        );
+      }
 
+      ch.subscribe();
       activeChannel = ch;
     };
 

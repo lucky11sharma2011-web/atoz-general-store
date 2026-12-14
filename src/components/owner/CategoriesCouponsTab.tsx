@@ -27,6 +27,7 @@ export const CategoriesCouponsTab: React.FC<CategoriesCouponsTabProps> = ({
   const [catName, setCatName] = useState('');
   const [catImg, setCatImg] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [creatingCat, setCreatingCat] = useState(false);
 
   const [code, setCode] = useState('');
   const [discountType, setDiscountType] = useState<'flat' | 'percent'>('flat');
@@ -47,16 +48,21 @@ export const CategoriesCouponsTab: React.FC<CategoriesCouponsTabProps> = ({
 
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!catName.trim()) return;
-    await onAddCategory({
-      name: catName.trim(),
-      image_url:
-        catImg.trim() ||
-        'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=300&q=80',
-      sort_order: categories.length + 1,
-    });
-    setCatName('');
-    setCatImg('');
+    if (!catName.trim() || creatingCat) return;
+    setCreatingCat(true);
+    try {
+      await onAddCategory({
+        name: catName.trim(),
+        image_url:
+          catImg.trim() ||
+          'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=300&q=80',
+        sort_order: categories.length + 1,
+      });
+      setCatName('');
+      setCatImg('');
+    } finally {
+      setCreatingCat(false);
+    }
   };
 
   const handleCreateCoupon = async (e: React.FormEvent) => {
@@ -104,9 +110,10 @@ export const CategoriesCouponsTab: React.FC<CategoriesCouponsTabProps> = ({
           </label>
           <button
             type="submit"
-            className="btn-3d-red rounded-xl px-4 py-2.5 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+            disabled={creatingCat || uploading}
+            className="btn-3d-red rounded-xl px-4 py-2.5 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
           >
-            <Plus className="w-3.5 h-3.5" /> Add
+            <Plus className="w-3.5 h-3.5" /> {creatingCat ? 'Adding...' : 'Add'}
           </button>
         </form>
 
