@@ -189,6 +189,11 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
   ) => {
     const folder = field === 'banner_image_url' ? 'branding/banner' : `branding/${field}`;
     const url = await uploadCompressedImage('product-images', folder, file);
+    const prevDraftUrl = form[field];
+    const savedUrl = storeSettings[field];
+    if (prevDraftUrl && prevDraftUrl !== savedUrl && prevDraftUrl !== url) {
+      await deleteStorageImage('product-images', prevDraftUrl);
+    }
     setForm((prev) => ({ ...prev, [field]: url }));
   };
 
@@ -216,9 +221,17 @@ export const BrandingLocationTab: React.FC<BrandingLocationTabProps> = ({
     setSaveError(null);
     try {
       const oldBannerUrl = storeSettings.banner_image_url;
+      const oldLogoUrl = storeSettings.logo_url;
+      const oldQrUrl = storeSettings.shop_upi_qr_url;
       await onSaveSettings(form);
       if (oldBannerUrl && form.banner_image_url && oldBannerUrl !== form.banner_image_url) {
         await deleteStorageImage('product-images', oldBannerUrl);
+      }
+      if (oldLogoUrl && form.logo_url && oldLogoUrl !== form.logo_url) {
+        await deleteStorageImage('product-images', oldLogoUrl);
+      }
+      if (oldQrUrl && form.shop_upi_qr_url && oldQrUrl !== form.shop_upi_qr_url) {
+        await deleteStorageImage('product-images', oldQrUrl);
       }
       setSavedMsg(true);
       setTimeout(() => setSavedMsg(false), 3000);

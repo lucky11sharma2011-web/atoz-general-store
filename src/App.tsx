@@ -23,6 +23,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { OnboardingModal } from './components/OnboardingModal';
 import { CustomerStorefront } from './components/customer/CustomerStorefront';
 import { StudioWatermarkBackground } from './components/StudioWatermarkBackground';
+import { SplashScreen } from './components/SplashScreen';
 import { detectCurrentLocation } from './utils/location';
 import {
   playNewOrderChime,
@@ -161,6 +162,89 @@ export function App() {
       // ignore storage quota errors
     }
   }, [cart]);
+
+  // Fetch public store_settings on mount (even before login) so logo/name appear immediately
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    let mounted = true;
+    void client
+      .from('store_settings')
+      .select('*')
+      .eq('id', 1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (mounted && data) {
+          const s = data as StoreSettings;
+          setStoreSettings(s);
+          writeFreshCache(SETTINGS_CACHE_KEY, s);
+        }
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Dynamically sync browser favicon, apple-touch-icon & PWA manifest with store_settings.logo_url
+  useEffect(() => {
+    const iconHref = storeSettings.logo_url || '/icon-192.svg';
+    const isSvg = iconHref.toLowerCase().includes('.svg');
+    const iconType = isSvg ? 'image/svg+xml' : 'image/webp';
+
+    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (favicon) {
+      favicon.href = iconHref;
+      favicon.type = iconType;
+    }
+
+    const appleIcon = document.querySelector<HTMLLinkElement>(
+      'link[rel="apple-touch-icon"]'
+    );
+    if (appleIcon) {
+      appleIcon.href = iconHref;
+    }
+
+    if (window.location.pathname.startsWith('/admin')) return;
+
+    const manifestLink =
+      document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    if (!manifestLink) return;
+
+    const storeName = storeSettings.store_name || 'A to Z General Store';
+    const dynamicManifest = {
+      name: storeName,
+      short_name: storeName.length > 15 ? 'A to Z Store' : storeName,
+      description: '15-Min Hyperlocal Grocery Delivery',
+      start_url: '/',
+      display: 'standalone',
+      background_color: '#F8FAFC',
+      theme_color: '#F8CB46',
+      icons: [
+        {
+          src: iconHref,
+          sizes: '192x192',
+          type: iconType,
+          purpose: 'any maskable',
+        },
+        {
+          src: iconHref,
+          sizes: '512x512',
+          type: iconType,
+          purpose: 'any maskable',
+        },
+      ],
+    };
+
+    const blob = new Blob([JSON.stringify(dynamicManifest)], {
+      type: 'application/manifest+json',
+    });
+    const blobUrl = URL.createObjectURL(blob);
+    manifestLink.setAttribute('href', blobUrl);
+
+    return () => {
+      URL.revokeObjectURL(blobUrl);
+    };
+  }, [storeSettings.logo_url, storeSettings.store_name]);
 
   // Load Supabase session & profile
   useEffect(() => {
@@ -1177,6 +1261,11 @@ export function App() {
     <BrowserRouter>
       <div className="store-bg" />
       <StudioWatermarkBackground />
+      <SplashScreen
+        storeName={storeSettings.store_name}
+        logoUrl={storeSettings.logo_url}
+        tagline={storeSettings.delivery_tagline || storeSettings.delivery_time}
+      />
       <Suspense
         fallback={
           <div className="min-h-dvh flex flex-col items-center justify-center gap-3">
@@ -1190,7 +1279,7 @@ export function App() {
           path="/"
           element={
             !profile ? (
-              <AuthScreen />
+              <AuthScreen logoUrl={storeSettings.logo_url} />
             ) : (
               <>
                 <CustomerStorefront
@@ -1315,6 +1404,7 @@ export function App() {
                 title="A to Z Store Admin"
                 subtitle="Sign in with your Shop Owner Google account to manage orders & inventory."
                 targetRole="owner"
+                logoUrl={storeSettings.logo_url}
               />
             ) : profile.role !== 'owner' ? (
               <div className="min-h-dvh flex flex-col items-center justify-center p-6 text-center">

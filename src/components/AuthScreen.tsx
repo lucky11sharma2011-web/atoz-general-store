@@ -9,12 +9,14 @@ interface AuthScreenProps {
   title?: string;
   subtitle?: string;
   targetRole?: UserRole;
+  logoUrl?: string | null;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   title = 'A to Z General Store',
   subtitle = 'Fresh groceries, dairy, snacks & essentials delivered in 15 mins (Polpol, Daltonganj).',
   targetRole = 'customer',
+  logoUrl,
 }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,8 +54,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     <div className="min-h-dvh flex flex-col items-center justify-center px-4 py-10">
       <div className="w-full max-w-md glass-modal rounded-3xl p-7 sm:p-8 relative overflow-hidden">
         <div className="relative z-10 flex flex-col items-center text-center">
-          <div className="w-16 h-16 rounded-2xl btn-3d-yellow flex items-center justify-center mb-4">
-            <Zap className="w-8 h-8 text-red-600 fill-red-600" />
+          <div className="w-16 h-16 rounded-2xl btn-3d-yellow flex items-center justify-center mb-4 overflow-hidden">
+            {logoUrl && logoUrl !== '/icon-192.svg' ? (
+              <img
+                src={logoUrl}
+                alt={title}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <Zap className="w-8 h-8 text-red-600 fill-red-600" />
+            )}
           </div>
 
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 border border-red-200 text-red-600 text-xs font-extrabold mb-3">
